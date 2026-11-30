@@ -60,8 +60,8 @@
 #include "settings/SettingsActivity.h"
 #include "util/FrontlightPanelActivity.h"
 #include "util/FullScreenMessageActivity.h"
-#include "util/SafeModeActivity.h"
 #include "util/PluginEvents.h"
+#include "util/SafeModeActivity.h"
 #include "util/SwipeAdjustment.h"
 #include "util/TwoFingerSwipe.h"
 

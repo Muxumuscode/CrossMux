@@ -11,8 +11,8 @@
 #include <mutex>
 
 #include "ReaderFontSizeStep.h"
-#include "components/themes/TallScreen.h"
 #include "TiltSensitivity.h"
+#include "components/themes/TallScreen.h"
 #include "util/ReaderStatusBarConfig.h"
 
 class CrossPointSettings : public PersistableStore<CrossPointSettings> {

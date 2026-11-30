@@ -25,6 +25,7 @@ void refresh();
 const char* version();
 
 // True when the games slot exists and holds a valid app image.
+// cppcheck-suppress knownConditionTrueFalse ; always false only in non-T5 builds, which have no Games slot
 inline bool available() { return status() == Status::Installed; }
 
 // Save, switch the boot partition to Games and restart. Returns only on

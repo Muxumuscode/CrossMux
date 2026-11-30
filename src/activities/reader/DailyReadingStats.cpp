@@ -547,9 +547,9 @@ bool sumSeconds(uint32_t firstDay, uint32_t lastDay, uint64_t& total) {
     if (!loadMonth(first, count, month)) return false;
     for (; day <= lastDay && day < first + count; ++day) {
       uint32_t seconds = month.days[day - first].seconds;
-      for (const Cache& c : cache) {
-        if (c.day == day) seconds = std::max(seconds, c.counter.seconds);
-      }
+      const auto cached =
+          std::find_if(std::begin(cache), std::end(cache), [day](const Cache& c) { return c.day == day; });
+      if (cached != std::end(cache)) seconds = std::max(seconds, cached->counter.seconds);
       total += seconds;
     }
   }

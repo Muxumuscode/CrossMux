@@ -1020,14 +1020,10 @@ bool openScreenForDev(const char* name) {
     EpubReaderMenuAction action;
   };
   static constexpr ReaderView kReaderViews[] = {
-      {"contents", EpubReaderMenuAction::SELECT_CHAPTER},
-      {"percent", EpubReaderMenuAction::GO_TO_PERCENT},
-      {"bookstats", EpubReaderMenuAction::READING_STATS},
-      {"readeroptions", EpubReaderMenuAction::READER_OPTIONS},
-      {"controls", EpubReaderMenuAction::CONTROLS_OPTIONS},
-      {"bookmarks", EpubReaderMenuAction::VIEW_BOOKMARKS},
-      {"clippings", EpubReaderMenuAction::VIEW_CLIPPINGS},
-      {"lookuphistory", EpubReaderMenuAction::LOOKUP_HISTORY},
+      {"contents", EpubReaderMenuAction::SELECT_CHAPTER},       {"percent", EpubReaderMenuAction::GO_TO_PERCENT},
+      {"bookstats", EpubReaderMenuAction::READING_STATS},       {"readeroptions", EpubReaderMenuAction::READER_OPTIONS},
+      {"controls", EpubReaderMenuAction::CONTROLS_OPTIONS},     {"bookmarks", EpubReaderMenuAction::VIEW_BOOKMARKS},
+      {"clippings", EpubReaderMenuAction::VIEW_CLIPPINGS},      {"lookuphistory", EpubReaderMenuAction::LOOKUP_HISTORY},
       {"statusbar", EpubReaderMenuAction::STATUS_BAR_SETTINGS},
   };
   for (const auto& view : kReaderViews) {

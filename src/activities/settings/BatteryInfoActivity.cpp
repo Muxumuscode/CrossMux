@@ -32,9 +32,9 @@ bool visiblyDifferent(const BatteryMonitor::GaugeDetails& a, const BatteryMonito
 }
 
 enum Row { Charge, State, Current, TimeRow, Voltage, Capacity, Design, Health, Cycles, Temperature, RowCount };
-constexpr StrId labels[] = {StrId::STR_BATTERY_CHARGE,   StrId::STR_BATTERY_STATE,    StrId::STR_BATTERY_CURRENT,
-                            StrId::STR_BATTERY_TIME,     StrId::STR_BATTERY_VOLTAGE,  StrId::STR_BATTERY_CAPACITY,
-                            StrId::STR_BATTERY_DESIGN,   StrId::STR_BATTERY_HEALTH,   StrId::STR_BATTERY_CYCLES,
+constexpr StrId labels[] = {StrId::STR_BATTERY_CHARGE,     StrId::STR_BATTERY_STATE,   StrId::STR_BATTERY_CURRENT,
+                            StrId::STR_BATTERY_TIME,       StrId::STR_BATTERY_VOLTAGE, StrId::STR_BATTERY_CAPACITY,
+                            StrId::STR_BATTERY_DESIGN,     StrId::STR_BATTERY_HEALTH,  StrId::STR_BATTERY_CYCLES,
                             StrId::STR_BATTERY_TEMPERATURE};
 static_assert(sizeof(labels) / sizeof(labels[0]) == RowCount);
 

@@ -13,7 +13,8 @@ class SafeModeActivity final : public Activity {
   OptionPopup popup;
 
  public:
-  SafeModeActivity(GfxRenderer& renderer, MappedInputManager& mappedInput) : Activity("SafeMode", renderer, mappedInput) {}
+  SafeModeActivity(GfxRenderer& renderer, MappedInputManager& mappedInput)
+      : Activity("SafeMode", renderer, mappedInput) {}
   void onEnter() override;
   void loop() override;
   void render(RenderLock&&) override;

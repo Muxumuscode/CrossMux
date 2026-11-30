@@ -37,7 +37,6 @@
 #include "activities/settings/TtfRenderOptionsActivity.h"
 #endif
 #include "components/DrawerHandle.h"
-#include "components/themes/TallScreen.h"
 #include "components/ReaderBookSummary.h"
 #include "components/ReaderSliderHints.h"
 #include "components/SliderValue.h"
@@ -48,6 +47,7 @@
 #include "components/icons/keyboardIcons.h"
 #include "components/icons/listIcons.h"
 #include "components/icons/touchHeaderIcons.h"
+#include "components/themes/TallScreen.h"
 #include "fontIds.h"
 #include "util/Dictionary.h"
 #include "util/DictionaryRegistry.h"

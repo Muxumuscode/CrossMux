@@ -1,7 +1,5 @@
 #include "LyraCarouselTheme.h"
 
-#include "components/GamepadIcon.h"
-
 #include <Bitmap.h>
 #include <GfxRenderer.h>
 #include <HalStorage.h>
@@ -18,6 +16,7 @@
 
 #include "RecentBooksStore.h"
 #include "activities/reader/BookReadingStats.h"
+#include "components/GamepadIcon.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"

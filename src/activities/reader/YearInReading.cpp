@@ -12,11 +12,11 @@
 #include <vector>
 
 #include "BookReadingStats.h"
+#include "ClippingStore.h"
+#include "CrossPointSettings.h"
 #include "DailyReadingStats.h"
 #include "GlobalReadingStats.h"
 #include "ReadingStatsUtils.h"
-#include "ClippingStore.h"
-#include "CrossPointSettings.h"
 #include "fontIds.h"
 
 namespace {
@@ -40,9 +40,7 @@ bool localDayFromUnix(const uint32_t unixSeconds, uint32_t& day) {
 }
 
 void flattenWhitespace(std::string& text) {
-  for (char& c : text) {
-    if (c == '\n' || c == '\r' || c == '\t') c = ' ';
-  }
+  std::replace_if(text.begin(), text.end(), [](const char c) { return c == '\n' || c == '\r' || c == '\t'; }, ' ');
 }
 
 void formatHours(const uint32_t seconds, char* buf, const size_t len) {
@@ -195,7 +193,8 @@ void YearInReading::draw(const GfxRenderer& renderer, const int x, const int top
     y += rowGap;
     renderer.drawText(SMALL_FONT_ID, margin, y, tr(STR_YEAR_MOST_HIGHLIGHTED));
     y += smallH + 6;
-    for (const auto& line : renderer.wrappedText(UI_12_FONT_ID, topBookTitle.c_str(), contentW, 2, EpdFontFamily::BOLD)) {
+    for (const auto& line :
+         renderer.wrappedText(UI_12_FONT_ID, topBookTitle.c_str(), contentW, 2, EpdFontFamily::BOLD)) {
       renderer.drawText(UI_12_FONT_ID, margin, y, line.c_str(), true, EpdFontFamily::BOLD);
       y += bigH;
     }

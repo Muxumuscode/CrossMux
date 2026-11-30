@@ -823,15 +823,14 @@ void DashboardTheme::drawHomeStatsBand(const GfxRenderer& renderer, const Rect& 
   ReadingStatsDateTime now;
   const int totalsH = totalsRowHeight(renderer);
   const int historyH = historyRowHeight(renderer);
-  const bool showHistory = getCurrentLocalReadingStatsDateTime(now) &&
-                           band.height >= kBandTopPad + totalsH + kBandRowGap + historyH;
+  const bool showHistory =
+      getCurrentLocalReadingStatsDateTime(now) && band.height >= kBandTopPad + totalsH + kBandRowGap + historyH;
   const int contentH = totalsH + (showHistory ? kBandRowGap + historyH : 0);
   // Centre the rows in the band below the hairline.
   const int top = band.y + kBandTopPad + std::max(0, (band.height - kBandTopPad - contentH) / 2);
   drawLifetimeTotals(renderer, inner.x, inner.width, top, stats, true);
   if (showHistory) {
-    drawReadingHistoryRow(renderer, Rect{inner.x, top + totalsH + kBandRowGap, inner.width, historyH}, stats,
-                          now.date);
+    drawReadingHistoryRow(renderer, Rect{inner.x, top + totalsH + kBandRowGap, inner.width, historyH}, stats, now.date);
   }
 }
 
@@ -881,6 +880,7 @@ constexpr int kSleepStripIconSize = 24;
 
 int pickSleepStripFont(const GfxRenderer& renderer, const int textAreaH) {
   for (const int fontId : {LEXENDDECA_16_FONT_ID, LEXENDDECA_14_FONT_ID}) {
+    // cppcheck-suppress useStlAlgorithm ; a two-font preference list reads better as a loop
     if (renderer.getLineHeight(fontId) <= textAreaH) return fontId;
   }
   return UI_12_FONT_ID;
@@ -904,7 +904,6 @@ void DashboardTheme::drawSleepReadingStrip(const GfxRenderer& renderer, const Re
       renderer.drawLine(strip.x + fillW, trackY, strip.x + strip.width - 1, trackY, true);
     }
   }
-
 
   // Right-hand group, in reading order: time left, streak, progress.
   char progress[8] = "";
@@ -950,6 +949,7 @@ void DashboardTheme::drawSleepReadingStrip(const GfxRenderer& renderer, const Re
   const auto groupWidth = [&](const bool withTime, const bool withStreak) {
     int w = progressW;
     for (const int itemW : {withTime ? timeW : 0, withStreak ? streakW : 0}) {
+      // cppcheck-suppress useStlAlgorithm ; gaps only between present items, clearer as a loop
       if (itemW > 0) w += (w > 0 ? kSleepStripItemGap : 0) + itemW;
     }
     return w;

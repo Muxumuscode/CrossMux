@@ -15,10 +15,10 @@
 #include <iterator>
 
 #include "AboutActivity.h"
-#include "BatteryInfoActivity.h"
 #include "AppCapabilities.h"
 #include "AppVersion.h"
 #include "BackupStatsActivity.h"
+#include "BatteryInfoActivity.h"
 #include "ButtonNames.h"
 #include "ButtonRemapActivity.h"
 #include "ClearCacheActivity.h"

@@ -1382,6 +1382,7 @@ void HomeActivity::preRenderCarouselFrames() {
   if (!loaded) saveCarouselFrameToDisk(newKeyHash, bookCount, initialBookIdx, 0);
 }
 
+// cppcheck-suppress checkLevelNormal ; informational: the loop is long, not wrong
 void HomeActivity::loop() {
   if (quickActionsLongPowerHandled) {
     if (!mappedInput.isPressed(MappedInputManager::Button::Power)) {
@@ -2333,8 +2334,9 @@ void HomeActivity::render(RenderLock&&) {
     constexpr int kMinClassicCover = 340;
     const int coverAndBand = safe.y + safe.height - homeTop - metrics.homeMenuTopOffset -
                              GUI.buttonMenuHeight(renderer, static_cast<int>(menuItems.size())) - kStatsBandGap;
-    for (const int band : {DashboardTheme::homeStatsBandFullHeight(renderer),
-                           DashboardTheme::homeStatsBandMinHeight(renderer)}) {
+    for (const int band :
+         {DashboardTheme::homeStatsBandFullHeight(renderer), DashboardTheme::homeStatsBandMinHeight(renderer)}) {
+      // cppcheck-suppress useStlAlgorithm ; a two-item preference list reads better as a loop
       if (coverAndBand - band >= kMinClassicCover) {
         homeCoverTileHeight = std::min(homeCoverTileHeight, coverAndBand - band);
         break;
