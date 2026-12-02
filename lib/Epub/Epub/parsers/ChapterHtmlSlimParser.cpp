@@ -1365,7 +1365,9 @@ void ChapterHtmlSlimParser::startNewTextBlock(const BlockStyle& blockStyle) {
   // If the pending anchor is a TOC chapter boundary, force a page break after the previous
   // block is flushed so the chapter starts on a fresh page.
   flushPendingAnchor();
-  currentTextBlock.reset(new (std::nothrow) ParsedText(extraParagraphSpacing, forceParagraphIndents, hyphenationEnabled,
+  // Headings never hyphenate: a chapter title broken as "Chap-/ter" reads badly (CrossPoint #4442).
+  const bool hyphenateBlock = hyphenationEnabled && headingDepth < 0;
+  currentTextBlock.reset(new (std::nothrow) ParsedText(extraParagraphSpacing, forceParagraphIndents, hyphenateBlock,
                                                        focusReadingEnabled, guideReadingEnabled, wordSpacing,
                                                        blockStyle, trackReferenceCharacters, characterSpacing));
   if (!currentTextBlock) {

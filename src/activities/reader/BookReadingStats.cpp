@@ -8,6 +8,7 @@
 #include <cstring>
 #include <optional>
 
+#include "ReadingPace.h"
 #include "TwoSlotFile.h"
 #include "util/StatsStorage.h"
 
@@ -372,18 +373,10 @@ void BookReadingStats::recordForwardPageRead(uint32_t seconds) {
     seconds = UINT16_MAX;
   }
 
-  const uint32_t sampleMillis = seconds * 1000U;
-  if (paceSampleCount == 0 || averageForwardPageMillis() == 0) {
-    setAverageForwardPageMillis(sampleMillis);
-    paceSampleCount = 1;
-    return;
-  }
-
-  const uint16_t weight = std::min(paceSampleCount, MAX_PACE_SAMPLE_COUNT);
-  // Keep the fractional part across updates and reopen; round only at millisecond precision.
-  const uint64_t total = static_cast<uint64_t>(averageForwardPageMillis()) * weight + sampleMillis;
-  setAverageForwardPageMillis(static_cast<uint32_t>((total + (weight + 1U) / 2U) / (weight + 1U)));
-  if (paceSampleCount < MAX_PACE_SAMPLE_COUNT) ++paceSampleCount;
+  // Recent pace (see ReadingPace): the fractional part is kept across updates and reopen.
+  const uint16_t count = averageForwardPageMillis() == 0 ? 0 : paceSampleCount;
+  setAverageForwardPageMillis(ReadingPace::nextMillis(averageForwardPageMillis(), count, seconds * 1000U));
+  paceSampleCount = count < MAX_PACE_SAMPLE_COUNT ? count + 1 : MAX_PACE_SAMPLE_COUNT;
 }
 
 void BookReadingStats::recordReadingSpan(const ReadingStatsDateTime& localStart, const uint32_t seconds) {

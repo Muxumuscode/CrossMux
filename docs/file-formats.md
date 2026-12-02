@@ -497,10 +497,14 @@ struct PayloadHeader {           // 32 bytes, then the four strings back to back
 
 ## `book.bin`
 
-### Version 10
+### Version 11
 
 `book.bin` stores EPUB metadata plus lookup tables for spine and TOC entries.
 The current firmware writes this version from `BookMetadataCache`.
+Version 11 (CrossMux) adds `readingSpineEnd` after `tocCount`: the number of spine
+items up to and including the last `linear` one. Paging forward past it ends the
+book, so a trailing `linear="no"` nav or contents page is no longer read as one more
+chapter. It equals `spineCount` when the book has no trailing non-linear items.
 Version 10 rebuilds metadata with namespace-aware OPF parsing so optimizer-generated
 XML prefixes do not leave an empty chapter list. The binary layout is unchanged.
 Version 9 stores book and TOC title strings NFC-composed so decomposed
@@ -514,7 +518,7 @@ import std.mem;
 import std.string;
 import std.core;
 
-#define EXPECTED_VERSION 10
+#define EXPECTED_VERSION 11
 #define MAX_STRING_LENGTH 65535
 
 struct String {
@@ -560,6 +564,7 @@ struct BookBin {
     u32 lutOffset [[comment("Offset to lookup tables")]];
     u16 spineCount;
     u16 tocCount;
+    u16 readingSpineEnd [[comment("Spine items in the reading order (through the last linear item)")]];
 
     Metadata metadata;
 
@@ -1181,7 +1186,11 @@ and at their exact dimensions; mismatches fall back to the source EPUB image.
 
 ## `section.bin`
 
-### Version 118 (current release)
+### Version 119 (current release)
+
+Headings are never hyphenated (CrossMux; CrossPoint #4442). The binary layout matches version 118. Complete sections use version 119 and partial sections use `0xE8`.
+
+### Version 118
 
 Complete sections use version 118 and partial sections use `0xE7`. Block-styled spans can affect pagination. In the optional per-word font-size byte, bits 0–5 store the point size, bit 6 marks a black background on the preceding space, and bit 7 hides the glyphs while retaining their layout width.
 

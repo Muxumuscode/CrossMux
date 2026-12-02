@@ -29,6 +29,12 @@
 
 ### Fixed
 
+- Time left follows how you're reading now. The reader keeps a "recent pace" per book that each page nudges a little (a skimmed page or a long pause counts for less), so the estimate drifts instead of jumping, and it carries over when you reopen the book. Time left counts down a minute at a time and only goes up when your pace really slows. Pages/min shows two decimals, so it no longer looks stuck at 1.0. Dashboard Home shows your recent pace beside a short title, with an arrow when it is more than 10% faster or slower than your average for that book.
+- Chapter headings are no longer hyphenated (CrossPoint #4442). Books re-lay out their chapters once.
+- Books whose spine ends in a `linear="no"` contents or notes page now end after the last chapter instead of opening that page as one more chapter; Back from the end screen returns to the last chapter (from Aurora). Books rebuild their metadata once.
+- TTF/OTF fonts on the SD card use less PSRAM: each face caches only its lookup tables instead of a full megabyte (CrossPoint #4583).
+- A failing SD card can no longer crash the reader at boot while it loads recent books, Wi-Fi networks or reading state (from Aurora).
+
 - On the T5, page turns with Text Anti-Aliasing flash once instead of twice: the page and its gray text edges now go to the panel in a single refresh.
 
 - On the T5, quick taps on the IO48 key are no longer missed. The key is read through the I/O expander, which was only checked every quarter second while idle; its interrupt line now triggers a read straight away, as BOOT always did.

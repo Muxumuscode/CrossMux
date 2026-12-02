@@ -190,7 +190,8 @@ TEST_F(BookReadingStatsAtomicTest, AlternatingSamplesDoNotRoundDownEachUpdate) {
   stats.setAverageForwardPageMillis(30000);
   stats.paceSampleCount = 100;
   for (int i = 0; i < 20; ++i) stats.recordForwardPageRead(i % 2 == 0 ? 29 : 31);
-  EXPECT_NEAR(stats.averageForwardPageMillis(), 30000U, 5);
+  // Each page moves the recent pace 1/25 of the way, so alternating pages wobble it by ~40 ms.
+  EXPECT_NEAR(stats.averageForwardPageMillis(), 30000U, 50);
 }
 
 TEST_F(BookReadingStatsAtomicTest, EstablishedPaceCanMoveInBothDirections) {
@@ -199,8 +200,9 @@ TEST_F(BookReadingStatsAtomicTest, EstablishedPaceCanMoveInBothDirections) {
     stats.setAverageForwardPageMillis(30000);
     stats.paceSampleCount = 100;
     for (int i = 0; i < 20; ++i) stats.recordForwardPageRead(sample);
-    const double expectedMillis = (100.0 * 30000 + 20.0 * sample * 1000) / 120;
-    EXPECT_NEAR(stats.averageForwardPageMillis(), expectedMillis, 10);
+    double expectedMillis = 30000;
+    for (int i = 0; i < 20; ++i) expectedMillis += (sample * 1000.0 - expectedMillis) / ReadingPace::kAdaptDivisor;
+    EXPECT_NEAR(stats.averageForwardPageMillis(), expectedMillis, 20);
   }
 }
 
@@ -342,58 +344,61 @@ TEST_F(BookReadingStatsAtomicTest, RejectsInvalidFraction) {
   EXPECT_FALSE(BookReadingStats::peekCompleted(CACHE_PATH));
 }
 
-TEST(ReadingPace, NewReaderKeepsThreeSampleWarmup) {
-  EXPECT_EQ(ReadingPace::estimateMillis(0, 0, 60, 2), 0U);
-  EXPECT_EQ(ReadingPace::estimateMillis(0, 0, 90, 3), 30000U);
-  EXPECT_EQ(ReadingPace::estimateMillis(30000, 2, 0, 0), 0U);
-  EXPECT_EQ(ReadingPace::estimateMillis(30000, 3, 0, 0), 30000U);
+TEST(ReadingPace, FirstPagesAreAveragedPlainly) {
+  EXPECT_EQ(ReadingPace::nextMillis(0, 0, 30000), 30000U);
+  EXPECT_EQ(ReadingPace::nextMillis(30000, 1, 31000), 30500U);
+  EXPECT_EQ(ReadingPace::nextMillis(30500, 2, 32000), 31000U);
 }
 
-TEST(ReadingPace, FasterAndSlowerSessionsHaveNoTenSampleCliff) {
-  for (const uint32_t sample : {20U, 40U}) {
-    uint32_t previous = 30000;
-    for (uint16_t count = 1; count <= 12; ++count) {
-      const uint32_t current = ReadingPace::estimateMillis(30000, 100, sample * count, count);
-      EXPECT_LE(current > previous ? current - previous : previous - current, 1000U);
-      if (count >= 10) EXPECT_EQ(current, sample * 1000);
-      previous = current;
-    }
-  }
+TEST(ReadingPace, EachPageMovesTheRecentPaceOneTwentyFifth) {
+  EXPECT_EQ(ReadingPace::nextMillis(30000, 3, 40000), 30400U);
+  EXPECT_EQ(ReadingPace::nextMillis(30000, 3, 20000), 29600U);
+  EXPECT_EQ(ReadingPace::nextMillis(30000, 3, 30000), 30000U);
 }
 
-TEST(ReadingPace, RetainsFractionalSessionMeanAndHandlesLargeTotals) {
+TEST(ReadingPace, OutlierPagesAreClampedToAThirdOrThreeTimes) {
+  // A 1 s skim counts as 10 s, a 500 s pause as 90 s.
+  EXPECT_EQ(ReadingPace::nextMillis(30000, 10, 1000), 29200U);
+  EXPECT_EQ(ReadingPace::nextMillis(30000, 10, 500000), 32400U);
+}
+
+TEST(ReadingPace, StaysWithinStoredRange) {
+  EXPECT_EQ(ReadingPace::nextMillis(ReadingPace::kMaxMillis, 10, UINT32_MAX), ReadingPace::kMaxMillis);
+  EXPECT_GE(ReadingPace::nextMillis(1, 10, 0), 1U);
   EXPECT_EQ(ReadingPace::sessionAverageMillis(295, 10), 29500U);
-  EXPECT_EQ(ReadingPace::estimateMillis(30000, 100, 295, 10), 29500U);
   EXPECT_EQ(ReadingPace::sessionAverageMillis(UINT32_MAX, UINT16_MAX), 65535000U);
   EXPECT_EQ(ReadingPace::sessionAverageMillis(UINT32_MAX, 0), 0U);
 }
 
-TEST_F(BookReadingStatsAtomicTest, ShortSessionReopensAtTheSameBlendedPace) {
+TEST(ReadingPace, TimeLeftCountsDownByTheMinuteAndOnlyRisesOnRealChange) {
+  EXPECT_EQ(ReadingPace::steadySeconds(0, 3600), 3600U);
+  EXPECT_EQ(ReadingPace::steadySeconds(3600, 0), 0U);
+  EXPECT_EQ(ReadingPace::steadySeconds(3600, 3590), 3600U);  // under a minute down: hold
+  EXPECT_EQ(ReadingPace::steadySeconds(3600, 3540), 3540U);  // a minute down: show
+  EXPECT_EQ(ReadingPace::steadySeconds(3600, 3700), 3600U);  // up under 5% (180 s): hold
+  EXPECT_EQ(ReadingPace::steadySeconds(3600, 3800), 3800U);  // up over 5%: show
+  EXPECT_EQ(ReadingPace::steadySeconds(600, 650), 600U);     // short books: a minute is the floor
+  EXPECT_EQ(ReadingPace::steadySeconds(600, 700), 700U);
+}
+
+TEST_F(BookReadingStatsAtomicTest, RecentPaceCarriesAcrossReopen) {
   BookReadingStats stats;
   stats.setAverageForwardPageMillis(30000);
   stats.paceSampleCount = 100;
-  const auto prior = stats.averageForwardPageMillis();
-  const auto priorCount = stats.paceSampleCount;
-  for (uint16_t count = 1; count <= 4; ++count) {
-    stats.recordForwardPageRead(40);
-    stats.setAverageForwardPageMillis(ReadingPace::estimateMillis(prior, priorCount, 40 * count, count));
-  }
+  for (int i = 0; i < 4; ++i) stats.recordForwardPageRead(40);
+  const uint32_t pace = stats.averageForwardPageMillis();
+  EXPECT_GT(pace, 31000U);
+  EXPECT_LT(pace, 32000U);
   ASSERT_TRUE(stats.save(CACHE_PATH));
   stats = BookReadingStats::load(CACHE_PATH);
-  EXPECT_EQ(stats.averageForwardPageMillis(), 34000U);
-  EXPECT_EQ(ReadingPace::estimateMillis(stats.averageForwardPageMillis(), stats.paceSampleCount, 0, 0), 34000U);
+  EXPECT_EQ(stats.averageForwardPageMillis(), pace);
+  EXPECT_EQ(stats.paceSampleCount, 104U);
   stats.setAverageForwardPageMillis(0);
   stats.paceSampleCount = 0;
   EXPECT_EQ(stats.paceFractionMillis, 0U);
-  EXPECT_EQ(ReadingPace::estimateMillis(stats.averageForwardPageMillis(), stats.paceSampleCount, 0, 0), 0U);
-}
-
-TEST(ReadingPace, LearningSamplesCarryAcrossShortSessions) {
-  EXPECT_EQ(ReadingPace::estimateMillis(30000, 1, 30, 1), 0U);
-  EXPECT_EQ(ReadingPace::estimateMillis(30000, 2, 30, 1), 30000U);
-  EXPECT_EQ(ReadingPace::estimateMillis(30000, 1, 60, 2), 30000U);
-  // A two-sample prior has less influence than a well-established prior.
-  EXPECT_GT(ReadingPace::estimateMillis(30000, 2, 40, 1), ReadingPace::estimateMillis(30000, 100, 40, 1));
+  stats.recordForwardPageRead(20);
+  EXPECT_EQ(stats.averageForwardPageMillis(), 20000U);
+  EXPECT_EQ(stats.paceSampleCount, 1U);
 }
 
 TEST_F(BookReadingStatsAtomicTest, InvalidFractionTempFallsBackToValidBackup) {

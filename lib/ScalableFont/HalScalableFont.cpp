@@ -338,6 +338,45 @@ FontByteSummary summarizeFontBytes(const uint8_t* bytes, const size_t size) {
   digest.add(bytes, size);
   return {digest.hash(), digest.checksum(), digest.integrityMismatch()};
 }
+
+uint32_t readBe32(const uint8_t* p) {
+  return (uint32_t(p[0]) << 24) | (uint32_t(p[1]) << 16) | (uint32_t(p[2]) << 8) | uint32_t(p[3]);
+}
+
+// Bytes a streamed font's prefix cache needs: the end of its lookup tables, when they all come
+// before the glyph outlines (TrueType 'glyf', or CFF), as in most fonts. Glyph outlines are read
+// on demand anyway. Returns 0 when that layout doesn't hold or can't be read (TTC collections,
+// tables after the outlines, a short read), so the caller keeps its default prefix.
+// Rewinds nothing: the caller seeks before its next read. (CrossPoint #4583, re-implemented.)
+size_t sfntLookupPrefixBytes(HalFile& file, uint8_t* buf, const size_t bufSize, const size_t fileSize) {
+  constexpr size_t HeaderBytes = 12;
+  constexpr size_t RecordBytes = 16;
+  if (fileSize < HeaderBytes || bufSize < HeaderBytes || !file.seekSet(0)) return 0;
+  if (file.read(buf, HeaderBytes) != static_cast<int>(HeaderBytes)) return 0;
+  const uint32_t version = readBe32(buf);
+  if (version != 0x00010000 && version != 0x4F54544F /* OTTO */ && version != 0x74727565 /* true */) return 0;
+  const size_t tables = (size_t(buf[4]) << 8) | buf[5];
+  if (tables == 0 || HeaderBytes + tables * RecordBytes > bufSize) return 0;
+  if (file.read(buf + HeaderBytes, tables * RecordBytes) != static_cast<int>(tables * RecordBytes)) return 0;
+  size_t outlinesStart = fileSize;
+  size_t lookupsEnd = HeaderBytes + tables * RecordBytes;
+  bool hasOutlines = false;
+  for (size_t i = 0; i < tables; ++i) {
+    const uint8_t* rec = buf + HeaderBytes + i * RecordBytes;
+    const uint32_t tag = readBe32(rec);
+    const size_t offset = readBe32(rec + 8);
+    const size_t length = readBe32(rec + 12);
+    if (offset > fileSize || length > fileSize - offset) return 0;
+    if (tag == 0x676C7966 /* glyf */ || tag == 0x43464620 /* "CFF " */ || tag == 0x43464632 /* CFF2 */) {
+      hasOutlines = true;
+      outlinesStart = std::min(outlinesStart, offset);
+    } else {
+      lookupsEnd = std::max(lookupsEnd, offset + length);
+    }
+  }
+  if (!hasOutlines || lookupsEnd > outlinesStart) return 0;
+  return lookupsEnd;
+}
 }  // namespace
 void ScalableFontAccess::configure(SemaphoreHandle_t mutex) { renderMutex = mutex; }
 ScalableFontAccess::ScalableFontAccess() {
@@ -655,7 +694,10 @@ bool HalScalableFont::openFile(const char* path, size_t remainingBytes,
   if (mode != FileMode::Temporary) {
     constexpr size_t PrefixLimit = 1024 * 1024;
     constexpr size_t ExtraHeadroom = 256 * 1024;
-    const size_t prefix = std::min(size, PrefixLimit);
+    // Only as much as the lookup tables need (often 70-750 KB, not the full megabyte per face).
+    size_t prefix = std::min(size, PrefixLimit);
+    const size_t lookups = sfntLookupPrefixBytes(file, chunk.get(), StreamBufferBytes, size);
+    if (lookups > 0) prefix = std::min(prefix, lookups);
     const auto available = byteHeapSnapshot(Pool);
     if (available.free > reserve + ExtraHeadroom && prefix <= available.free - reserve - ExtraHeadroom &&
         available.largest > ExtraHeadroom && prefix <= available.largest - ExtraHeadroom) {

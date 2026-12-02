@@ -1976,20 +1976,17 @@ void EpubReaderActivity::recordForwardPagePaceSample(uint32_t seconds, const cha
     sessionPaceSampleCount++;
   }
 
+  // The recent pace is persisted, so the next session starts from how this one ended.
   stats.recordForwardPageRead(seconds);
-  const uint32_t paceMillis = ReadingPace::estimateMillis(sessionStartPaceMillis, sessionStartPaceSampleCount,
-                                                          sessionPaceSampleSeconds, sessionPaceSampleCount);
-  // Persist the same gradual estimate the status bar uses, including short sessions.
-  if (paceMillis > 0) stats.setAverageForwardPageMillis(paceMillis);
   paceDirty = true;
 }
 
 bool EpubReaderActivity::getTimeLeftPaceSeconds(float& avgSeconds, const char*& source, uint16_t& sampleCount) const {
-  const uint32_t millis = ReadingPace::estimateMillis(sessionStartPaceMillis, sessionStartPaceSampleCount,
-                                                      sessionPaceSampleSeconds, sessionPaceSampleCount);
+  const bool ready = stats.paceSampleCount >= ReadingPace::kWarmupSamples;
+  const uint32_t millis = ready ? stats.averageForwardPageMillis() : 0;
   avgSeconds = static_cast<float>(millis) / 1000.0f;
-  sampleCount = sessionPaceSampleCount > 0 ? sessionPaceSampleCount : sessionStartPaceSampleCount;
-  source = millis == 0 ? "none" : sessionPaceSampleCount == 0 ? "stored_pace" : "blended_session_pace";
+  sampleCount = sessionPaceSampleCount > 0 ? sessionPaceSampleCount : stats.paceSampleCount;
+  source = millis == 0 ? "none" : sessionPaceSampleCount == 0 ? "stored_pace" : "recent_pace";
   return millis > 0;
 }
 
@@ -2068,6 +2065,7 @@ bool EpubReaderActivity::estimateTimeLeftSeconds(const bool bookEstimate, uint32
   if (bookEstimate && hasStableTextPosition && !activeFootnotePreview && section &&
       stableTextSpine == currentSpineIndex && stableTextPage == section->currentPage) {
     if (stableReadingPace.estimate(stableTextTotal - stableTextPosition, seconds)) {
+      seconds = ReadingPace::steadySeconds(lastBookTimeLeftSeconds, seconds);
       lastBookTimeLeftSeconds = seconds;
       return true;
     }
@@ -2089,7 +2087,7 @@ bool EpubReaderActivity::estimateTimeLeftSeconds(const bool bookEstimate, uint32
   }
   if (bookEstimate) {
     if (seconds > 0)
-      lastBookTimeLeftSeconds = seconds;
+      lastBookTimeLeftSeconds = seconds = ReadingPace::steadySeconds(lastBookTimeLeftSeconds, seconds);
     else
       seconds = lastBookTimeLeftSeconds;
   }
@@ -3812,7 +3810,8 @@ void EpubReaderActivity::loop() {
             RenderLock lock(*this);
             nextPageNumber = 0;
             if (next)
-              currentSpineIndex++;
+              currentSpineIndex = currentSpineIndex + 1 >= epub->getReadingSpineEnd() ? epub->getSpineItemsCount()
+                                                                                      : currentSpineIndex + 1;
             else if (currentSpineIndex > 0)
               currentSpineIndex--;
             section.reset();
@@ -6470,7 +6469,7 @@ bool EpubReaderActivity::handleEndOfBookPageTurn(const bool isForwardTurn) {
   if (isForwardTurn) {
     onGoHome();
   } else {
-    currentSpineIndex = epub->getSpineItemsCount() - 1;
+    currentSpineIndex = epub->getReadingSpineEnd() - 1;
     nextPageNumber = 0;
     pendingPageJump = std::numeric_limits<uint16_t>::max();
     requestUpdate();
@@ -6617,7 +6616,9 @@ void EpubReaderActivity::pageTurn(bool isForwardTurn, const char* source) {
       }
 
       nextPageNumber = 0;
-      currentSpineIndex++;
+      // Past the reading order's end (only trailing linear="no" items left), show the end of the book.
+      currentSpineIndex =
+          currentSpineIndex + 1 >= epub->getReadingSpineEnd() ? epub->getSpineItemsCount() : currentSpineIndex + 1;
       section.reset();
     }
     hasStableTextPosition = false;

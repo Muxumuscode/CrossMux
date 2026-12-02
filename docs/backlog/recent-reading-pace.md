@@ -1,6 +1,12 @@
 # Backlog: recent reading pace drives time left
 
-Status: proposed, not started. Move to a GitHub issue if Issues are enabled.
+Status: mostly built in CrossMux 2.0.0.7 (2026-12-01).
+- Done: items 1–5, 7, 8 and 9. `ReadingPace::nextMillis` (warm-up 3, adapt 1/25, clamp 1/3x..3x)
+  is persisted in the existing pace fields. `ReadingPace::steadySeconds` counts time left down
+  by the minute and only raises it past 5% or a minute. The 10-page handover is gone.
+- Item 7: Dashboard Home draws the recent pace right-aligned on a one-line title, with a
+  triangle arrow past a 10% difference from the lifetime average; long titles hide it.
+- Not done: item 6 (persist the stable-page-number pace; needs the stats v8 format bump).
 
 ## Summary
 

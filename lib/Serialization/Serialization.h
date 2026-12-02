@@ -60,10 +60,18 @@ static void readString(std::istream& is, std::string& s) {
 }
 
 static void readString(FsFile& file, std::string& s) {
-  uint32_t len;
+  uint32_t len = 0;
   readPod(file, len);
+  // A card that stops answering mid-read returns 0xFF bytes, so the length decodes as ~4 GB and
+  // resize() would abort the firmware. Never read past what is left of the file; an impossible
+  // length reads as empty, so the caller falls back to its defaults instead of crash-looping.
+  const int remaining = file.available();
+  if (remaining < 0 || len > static_cast<uint32_t>(remaining)) {
+    s.clear();
+    return;
+  }
   s.resize(len);
-  file.read(&s[0], len);
+  if (len > 0) file.read(&s[0], len);
 }
 
 static bool tryReadString(FsFile& file, std::string& s) {

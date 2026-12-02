@@ -96,7 +96,7 @@ void replace(std::vector<uint8_t>& buf, const size_t offset, const T item) {
 }
 
 constexpr size_t LUT_OFFSET_FIELD = sizeof(uint32_t) + sizeof(uint8_t);
-constexpr size_t METADATA_START = LUT_OFFSET_FIELD + sizeof(uint32_t) + sizeof(uint16_t) * 2;
+constexpr size_t METADATA_START = LUT_OFFSET_FIELD + sizeof(uint32_t) + sizeof(uint16_t) * 3;
 
 std::vector<uint8_t> validBook(const std::array<std::string, 5>& fields, const uint16_t spines, const uint16_t toc) {
   std::vector<uint8_t> bytes;
@@ -105,6 +105,7 @@ std::vector<uint8_t> validBook(const std::array<std::string, 5>& fields, const u
   put(bytes, uint32_t{0});
   put(bytes, spines);
   put(bytes, toc);
+  put(bytes, spines);  // reading-order end: every spine item is linear
   for (const auto& s : fields) {
     put(bytes, static_cast<uint32_t>(s.size()));
     bytes.insert(bytes.end(), s.begin(), s.end());

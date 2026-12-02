@@ -12,9 +12,9 @@ struct BookReadingStats {
   uint32_t totalReadingSeconds = 0;       // Accumulated reading time in seconds
   uint32_t totalPagesTurned = 0;          // Total forward page turns after the dwell threshold
   bool isCompleted = false;               // Whether the user manually marked this book as finished
-  uint16_t avgSecondsPerForwardPage = 0;  // Running average pace for time-left estimates
+  uint16_t avgSecondsPerForwardPage = 0;  // Recent reading pace (ReadingPace) that drives time left
   uint16_t paceFractionMillis = 0;        // Millisecond remainder beyond avgSecondsPerForwardPage (0..999)
-  uint16_t paceSampleCount = 0;           // Number of forward-page pace samples included in the average
+  uint16_t paceSampleCount = 0;           // Forward pages that have shaped the recent pace (saturates)
   uint32_t estimatedTimeLeftSeconds = 0;  // Last live reader book time-left estimate; 0 means unavailable
   bool startDateManual = false;           // Permanent user override for the reading start date
   bool finishedDateManual = false;        // Permanent user override for the finished date

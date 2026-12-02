@@ -55,6 +55,10 @@ class BookMetadataCache {
   std::string cachePath;
   uint32_t lutOffset;
   uint16_t spineCount;
+  // Spine items up to and including the last linear one. Trailing linear="no" items (a nav or
+  // contents page, notes) are reachable by link but outside the reading order, so paging forward
+  // ends the book before them.
+  uint16_t readingSpineEnd = 0;
   uint16_t tocCount;
   bool loaded;
   bool buildMode;
@@ -121,7 +125,7 @@ class BookMetadataCache {
   // Building phase (stream to disk immediately)
   bool beginWrite();
   bool beginContentOpfPass();
-  void createSpineEntry(const std::string& href);
+  void createSpineEntry(const std::string& href, bool linear = true);
   bool endContentOpfPass();
   bool beginTocPass();
   void createTocEntry(const std::string& title, const std::string& href, const std::string& anchor, uint8_t level);
@@ -143,6 +147,7 @@ class BookMetadataCache {
   size_t getSpineCumulativeSize(int index);
   TocEntry getTocEntry(int index);
   int getSpineCount() const { return spineCount; }
+  int getReadingSpineEnd() const { return readingSpineEnd; }
   int getTocCount() const { return tocCount; }
   bool isLoaded() const { return loaded; }
 };

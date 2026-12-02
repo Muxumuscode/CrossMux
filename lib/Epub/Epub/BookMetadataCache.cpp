@@ -16,7 +16,7 @@
 
 namespace {
 constexpr uint32_t BOOK_CACHE_MAGIC = 0x425843FF;  // bytes: 0xFF, "CXB"
-constexpr uint8_t BOOK_CACHE_VERSION = 10;         // v10: namespace-aware OPF parsing
+constexpr uint8_t BOOK_CACHE_VERSION = 11;         // v11: reading-order end (trailing linear="no" items)
 constexpr char bookBinFile[] = "/book.bin";
 constexpr char tmpSpineBinFile[] = "/spine.bin.tmp";
 constexpr char tmpTocBinFile[] = "/toc.bin.tmp";
@@ -147,6 +147,7 @@ bool BookMetadataCache::beginWrite() {
   buildIoFailure = false;
   buildMode = true;
   spineCount = 0;
+  readingSpineEnd = 0;
   tocCount = 0;
   return true;
 }
@@ -294,7 +295,8 @@ bool BookMetadataCache::buildBookBin(const std::string& epubPath, const BookMeta
   }
 
   constexpr uint32_t headerASize = sizeof(BOOK_CACHE_MAGIC) + sizeof(BOOK_CACHE_VERSION) +
-                                   /* LUT Offset */ sizeof(uint32_t) + sizeof(spineCount) + sizeof(tocCount);
+                                   /* LUT Offset */ sizeof(uint32_t) + sizeof(spineCount) + sizeof(tocCount) +
+                                   sizeof(readingSpineEnd);
   // Buffered streams for the whole build: every access below is sequential per
   // file, but interleaved ACROSS files, which thrashes SdFat's single shared
   // sector cache when unbuffered (one 512B SD transaction per 4-byte pod --
@@ -323,6 +325,9 @@ bool BookMetadataCache::buildBookBin(const std::string& epubPath, const BookMeta
   serialization::writePod(bookOut, lutOffset);
   serialization::writePod(bookOut, spineCount);
   serialization::writePod(bookOut, tocCount);
+  // A book whose items are all linear="no" has no reading order to cut: keep them all.
+  const uint16_t readingEnd = readingSpineEnd > 0 ? readingSpineEnd : spineCount;
+  serialization::writePod(bookOut, readingEnd);
   // Metadata
   serialization::writeString(bookOut, metadata.title);
   serialization::writeString(bookOut, metadata.author);
@@ -674,7 +679,7 @@ bool BookMetadataCache::cleanupTmpFiles() const {
 
 // Note: for the LUT to be accurate, this **MUST** be called for all spine items before `addTocEntry` is ever called
 // this is because in this function we're marking positions of the items
-void BookMetadataCache::createSpineEntry(const std::string& href) {
+void BookMetadataCache::createSpineEntry(const std::string& href, const bool linear) {
   if (!buildMode || !spineFile) {
     LOG_DBG("BMC", "createSpineEntry called but not in build mode");
     return;
@@ -683,6 +688,7 @@ void BookMetadataCache::createSpineEntry(const std::string& href) {
   const SpineEntry entry(href, 0, -1);
   writeSpineEntryTo(*passOut, entry);
   spineCount++;
+  if (linear) readingSpineEnd = spineCount;
 }
 
 void BookMetadataCache::createTocEntry(const std::string& title, const std::string& href, const std::string& anchor,
@@ -798,7 +804,7 @@ bool BookMetadataCache::load() {
     return rejectCache();
   }
   if (!serialization::tryReadPod(bookFile, lutOffset) || !serialization::tryReadPod(bookFile, spineCount) ||
-      !serialization::tryReadPod(bookFile, tocCount)) {
+      !serialization::tryReadPod(bookFile, tocCount) || !serialization::tryReadPod(bookFile, readingSpineEnd)) {
     LOG_DBG("BMC", "Cache header is truncated");
     return rejectCache();
   }

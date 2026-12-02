@@ -103,6 +103,7 @@
 #include "activities/reader/ReaderFontLoading.h"
 #include "activities/reader/ReaderRuling.h"
 #include "activities/reader/ReaderUtils.h"
+#include "activities/reader/ReadingPace.h"
 #include "activities/reader/TxtReaderActivity.h"
 #include "activities/reader/XtcReaderActivity.h"
 #include "activities/reader/XtcReaderMenuActivity.h"
@@ -231,9 +232,11 @@ struct EpubReaderCompletionSmokeTest {
       reader.recordForwardPagePaceSample(1, "pace_smoke_fast");
       reader.recordForwardPagePaceSample(SETTINGS.getReadingIdleTimeThresholdSeconds() + 1, "pace_smoke_idle");
       if (reader.sessionPaceSampleCount != 0 || reader.stats.paceSampleCount != 100) return false;
+      uint32_t expected = 30000;
+      uint16_t storedCount = 100;
       for (uint16_t count = 1; count <= 12; ++count) {
         reader.recordForwardPagePaceSample(sample, "pace_smoke");
-        const uint32_t expected = count < 10 ? 30000 + (static_cast<int>(sample) - 30) * 100 * count : sample * 1000;
+        expected = ReadingPace::nextMillis(expected, storedCount++, sample * 1000);
         float seconds = 0;
         const char* source = nullptr;
         uint16_t samples = 0;
@@ -252,11 +255,11 @@ struct EpubReaderCompletionSmokeTest {
     reader.recordForwardPagePaceSample(30, "pace_smoke_reset_warmup");
     for (int i = 0; i < 3; ++i) reader.recordForwardPagePaceSample(30, "pace_smoke_reset_sample");
     if (!reader.getTimeLeftPaceSeconds(seconds, source, samples) || seconds != 30.0f) return false;
-    reader.recordForwardPagePaceSample(28, "pace_smoke_fraction");
-    if (!reader.getTimeLeftPaceSeconds(seconds, source, samples) || seconds != 29.5f ||
-        reader.stats.averageForwardPageMillis() != 29500)
+    reader.recordForwardPagePaceSample(28, "pace_smoke_recent");
+    if (!reader.getTimeLeftPaceSeconds(seconds, source, samples) ||
+        reader.stats.averageForwardPageMillis() != ReadingPace::nextMillis(30000, 3, 28000))
       return false;
-    LOG_INF("SMOKE", "EPUB reading pace: filters, gradual handover, persisted pace and reset passed");
+    LOG_INF("SMOKE", "EPUB reading pace: filters, recent pace, persisted pace and reset passed");
     return true;
   }
   static bool run(EpubReaderActivity& active, void (*capture)(const char*)) {

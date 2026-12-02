@@ -24,6 +24,7 @@
 #include "activities/reader/BookReadingStats.h"
 #include "activities/reader/BookStatsTracking.h"
 #include "activities/reader/GlobalReadingStats.h"
+#include "activities/reader/ReadingPace.h"
 #include "activities/reader/ReadingStatsUtils.h"
 #include "components/GamepadIcon.h"
 #include "components/TouchRegistry.h"
@@ -370,7 +371,7 @@ void drawDashboardStats(const GfxRenderer& renderer, const Rect& coverRect, cons
   }
 
   rowY = statsBlockTop(coverRect, ++rowIndex, blockH, rowCount);
-  snprintf(value, sizeof(value), "%.1f", pagesPerMinute(bookStats.totalPagesTurned, bookStats.totalReadingSeconds));
+  snprintf(value, sizeof(value), "%.2f", pagesPerMinute(bookStats.totalPagesTurned, bookStats.totalReadingSeconds));
   drawStatsRow(renderer, coverRect, rowY, value, tr(STR_STATS_PAGES_PER_MIN), black);
 
   if (!showRtcStats) {
@@ -597,15 +598,68 @@ void drawFooterStats(const GfxRenderer& renderer, const Rect& footer, const Glob
                             inverted);
 }
 
+// Recent reading pace beside the title on Home: the same pace time left uses, as pages/min, with
+// an arrow when it differs from the book's lifetime average by more than 10%.
+struct PaceReadout {
+  char text[32] = {};
+  int arrow = 0;  // +1 faster than the book's average, -1 slower, 0 about the same
+  bool valid = false;
+};
+
+PaceReadout recentPaceReadout(const BookReadingStats* stats) {
+  PaceReadout readout;
+  if (stats == nullptr || stats->paceSampleCount < ReadingPace::kWarmupSamples) return readout;
+  const uint32_t paceMillis = stats->averageForwardPageMillis();
+  if (paceMillis == 0) return readout;
+  const float recent = 60000.0f / static_cast<float>(paceMillis);
+  snprintf(readout.text, sizeof(readout.text), "%.2f %s", recent, tr(STR_STATS_PAGES_PER_MIN));
+  const float lifetime = pagesPerMinute(stats->totalPagesTurned, stats->totalReadingSeconds);
+  if (lifetime > 0.0f && std::fabs(recent - lifetime) > lifetime * 0.10f) readout.arrow = recent > lifetime ? 1 : -1;
+  readout.valid = true;
+  return readout;
+}
+
+constexpr int kPaceArrowSize = 8;
+constexpr int kPaceArrowGap = 4;
+constexpr int kPaceTitleGap = 16;
+
+// Draws the readout right-aligned in a line of height lineH starting at y, only when it fits
+// beside the title line. A title that needs the room keeps it.
+void drawPaceReadout(const GfxRenderer& renderer, const Rect& text, const int y, const int lineH, const int titleW,
+                     const PaceReadout& pace, const bool black) {
+  const int textW = renderer.getTextWidth(SMALL_FONT_ID, pace.text);
+  const int arrowW = pace.arrow != 0 ? kPaceArrowGap + kPaceArrowSize : 0;
+  const int readoutW = textW + arrowW;
+  if (titleW + kPaceTitleGap + readoutW > text.width) return;
+  const int right = text.x + text.width;
+  const int smallH = renderer.getLineHeight(SMALL_FONT_ID);
+  renderer.drawText(SMALL_FONT_ID, right - readoutW, y + (lineH - smallH) / 2, pace.text, black);
+  if (pace.arrow != 0) {
+    const int ax = right - kPaceArrowSize;
+    const int midY = y + lineH / 2;
+    const int top = midY - kPaceArrowSize / 2;
+    const int bottom = top + kPaceArrowSize;
+    // Up: point at the top. Down: point at the bottom.
+    const int xs[3] = {ax, ax + kPaceArrowSize, ax + kPaceArrowSize / 2};
+    const int ys[3] = {pace.arrow > 0 ? bottom : top, pace.arrow > 0 ? bottom : top, pace.arrow > 0 ? top : bottom};
+    renderer.fillPolygon(xs, ys, 3, black);
+  }
+}
+
 // Returns the y just below the last drawn line, so callers can lay out below it.
 int drawBookText(const GfxRenderer& renderer, const Rect& text, const RecentBook& book, const char* currentChapterTitle,
-                 const bool black = true) {
+                 const bool black = true, const PaceReadout* pace = nullptr) {
   const int textW = text.width;
   const char* title = book.title.empty() ? book.path.c_str() : book.title.c_str();
   auto titleLines = renderer.wrappedText(renderer.filenameFontId(UI_12_FONT_ID), title, textW, kBookTitleMaxLines,
                                          EpdFontFamily::BOLD);
   int textY = text.y;
   const int titleLineH = renderer.getLineHeight(renderer.filenameFontId(UI_12_FONT_ID));
+  if (pace != nullptr && pace->valid && titleLines.size() == 1) {
+    const int titleW =
+        renderer.getTextWidth(renderer.filenameFontId(UI_12_FONT_ID), titleLines[0].c_str(), EpdFontFamily::BOLD);
+    drawPaceReadout(renderer, text, text.y, titleLineH, titleW, *pace, black);
+  }
   for (const auto& line : titleLines) {
     if (textY + titleLineH > text.y + text.height) break;
     renderer.drawText(renderer.filenameFontId(UI_12_FONT_ID), text.x, textY, line.c_str(), black, EpdFontFamily::BOLD);
@@ -1022,7 +1076,10 @@ void DashboardTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const
   TouchRegistry::getInstance().add(coverRect, 0, TouchRegistry::Cover);
 
   drawDashboardStats(renderer, layout.stats, stats, progressPercent, showBookStatsForPath(recentBooks[0].path));
-  const int textBottomY = drawBookText(renderer, layout.text, recentBooks[0], currentChapterTitle);
+  const PaceReadout pace = SETTINGS.shouldTrackReadingStats() && showBookStatsForPath(recentBooks[0].path)
+                               ? recentPaceReadout(stats)
+                               : PaceReadout{};
+  const int textBottomY = drawBookText(renderer, layout.text, recentBooks[0], currentChapterTitle, true, &pace);
   if (SETTINGS.shouldTrackReadingStats()) {
     drawTallScreenExtras(renderer, layout.text, textBottomY, globalStats, true);
     drawFooterStats(renderer, layout.footer, globalStats);
