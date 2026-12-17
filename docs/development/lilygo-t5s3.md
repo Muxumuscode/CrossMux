@@ -96,40 +96,13 @@ reliable on the S3's USB CDC) and `CMD:THEME:<n>`.
 - **Windows build fix** in `scripts/git_branch.py` (pioarduino's include
   shortening wrapper ignores middleware patterns).
 
-## Releases and OTA updates
-
-The `lilygo` build checks
-`https://api.github.com/repos/Muxumuscode/CrossMux/releases/latest` and installs
-the release's `crossmux-t5-app.bin` when its tag is newer than the running
-version. GitHub's "latest" never returns pre-releases, so pre-releases are a safe
-way to share test builds; devices only update to full releases.
-
-Versions are the CrossInk base plus a CrossMux build number: `2.0.0.1`,
-`2.0.0.2`, and so on (`[crossmux] version` in `platformio.ini`, read by
-`scripts/git_branch.py`). When CrossMux moves to a newer CrossInk base, restart
-at `<base>.1`.
-
-To publish an update:
-
-1. Bump `[crossmux] version` in `platformio.ini` and commit.
-2. Build: `pio run -e lilygo`. The log prints `CrossMux build version: 2.0.0.N`.
-3. Create a GitHub release tagged `v2.0.0.N` (the tag must match the version).
-4. Upload `.pio/build/lilygo/firmware.bin` as `crossmux-t5-app.bin` (the name
-   OTA looks for), plus the full image as `crossmux-t5-full.bin` for USB
-   installs.
-5. Publish it as a full release. Leave "Set as a pre-release" unticked.
-
-Devices running a build from before this change call themselves `dev` and never
-see an update as newer; flash a `2.0.0.1` or later build over USB once.
-
 ## Sleep screen: Custom + Reading Strip
 
 `Settings > Display > Sleep Screen > Custom + Reading Strip` (tall screens only)
 draws the custom sleep image (same folder, pinning, and Fit/Crop setting as
-Custom) in the band above a 60 px strip, top-aligned. The strip has two rows
-(`DashboardTheme::drawSleepReadingStrip()`): the bold book title with the
-chapter right-aligned, then `42% · 3h 10m left · done by Dec 3 · 25m today ·
-5 day streak`, dropping trailing items that don't fit. A 480x800 X4 image scales to
+Custom) in the band above a 60 px strip, top-aligned, and fills the strip with
+the current book's Progress, Time Left, and Chapter
+(`DashboardTheme::drawSleepReadingStrip()`). A 480x800 X4 image scales to
 exactly 540x900. With no book opened yet the image gets the whole screen. The
 strip is drawn into the B/W base only; on the T5's overlay grayscale the gray
 passes leave its band blank. Converted images are cached per target size, so
@@ -157,6 +130,32 @@ chord's partner and skips the fixed Power + Down screenshot chord;
 `src/ButtonNames.h` supplies the BOOT/IO48 labels. On Dashboard Home the keys
 move a highlight across the dock. Reader menus still use the reader mapping.
 
+## Releases and OTA updates
+
+The `lilygo` build checks
+[Muxumuscode/CrossMux releases](https://github.com/Muxumuscode/CrossMux/releases)
+for updates (`CROSSINK_OTA_RELEASE_URL` in `platformio.ini`). It reports its
+version as `<[crossmux] version>-lilygo`, for example `2.0.0.1-lilygo`: the
+CrossInk base version plus a CrossMux build number.
+
+To publish an update:
+
+1. Bump the last segment of `[crossmux] version` in `platformio.ini`, commit, and
+   push.
+2. Build with `pio run -e lilygo`.
+3. Create a GitHub release tagged `v<version>` (for example `v2.0.0.2`). Do not
+   mark it as a prerelease: the device asks for `releases/latest`, which skips
+   prereleases.
+4. Attach `.pio/build/lilygo/firmware-lilygo.bin` (the app image) under that
+   exact name. OTA picks the first asset named `firmware-lilygo.bin` or
+   `firmware-lilygo-*.bin`, so give any other file a name that doesn't start
+   with `firmware-lilygo`. The full USB image (`firmware.factory.bin`, flashed at
+   `0x0`) goes up as `crossmux-t5-full.bin`.
+
+The T5 then offers the update in Settings when it is online. GitHub publishes a
+SHA-256 for each asset, and the device checks the download against it before
+flashing.
+
 ## Open items
 
 - Text-quality check of upstream's T5 waveform on the glass. Aurora's own
@@ -165,15 +164,7 @@ move a highlight across the dock. Reader menus still use the reader mapping.
   re-deriving against upstream's rewritten touch polling.
 - List-style Home themes (Classic, Lyra, Lyra 3-Covers, RoundedRaff) still leave
   space below a 5-item menu.
-- OTA update checks still read uxjulia/CrossInk releases, which have no T5
-  firmware; point them at this fork's releases or disable them for `lilygo`.
 - Move to the final `v2.0.0` tag when CrossInk publishes it.
-- **Backlight switching by itself** (seen twice; it switched and stayed).
-  Suspect: an accidental Home double-tap, whose default action is Toggle
-  Frontlight (`homeButtonDoubleTapAction`). The serial log prints
-  `Frontlight toggled on/off by Home key` when that path fires. If confirmed,
-  consider Aurora's "contact after a polling gap is never a tap" fix for the
-  GT911 Home key, or a different T5 default for Home double-tap.
 
 ## Parked
 

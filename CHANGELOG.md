@@ -8,13 +8,12 @@
 - On the T5, Dashboard Home has a row of shortcut icons at the bottom for Library, Saved Items, Reading Stats, File Transfer, and Settings, so they no longer need a swipe to reach.
 - On the T5, menus work with the side keys alone: tap BOOT to move up, tap IO48 to move down, and hold IO48 to select. On Dashboard Home the keys move across the shortcut icons. Holding BOOT still sleeps, and the Home key still goes back.
 - On the T5, pressing BOOT and IO48 together is an assignable combo (`BOOT + IO48 Combo`), taking a screenshot by default.
-- On the T5, a `Custom + Reading Strip` sleep screen fits your custom sleep image to the screen width at the top and adds a strip underneath with the book title and chapter, then progress, time left, estimated finish date, today's reading time, and your streak (items that don't fit are left off). X4-sized 480×800 images scale to exactly fill the space above the strip.
+- On the T5, a `Custom + Reading Strip` sleep screen fits your custom sleep image to the screen width at the top and adds a strip underneath with the current book's progress, time left, and chapter. X4-sized 480×800 images scale to exactly fill the space above the strip.
 - Developer serial command `CMD:THEME:<n>` switches the Home theme in memory for screenshots, plus T5 USB tools in `scripts/lilygo/`.
 
 ### Changed
 
-- On the T5, the version shows as `CrossMux 2.0.0.1` at the bottom of Settings, in About, on the boot screen, and in Check for Updates.
-- On the T5, Check for Updates now follows CrossMux's own releases instead of CrossInk's. CrossMux builds are numbered `2.0.0.1`, `2.0.0.2`, and so on, and devices only update to full releases, never pre-releases.
+- The T5 checks [CrossMux releases](https://github.com/Muxumuscode/CrossMux/releases) for firmware updates instead of CrossInk's, and reports a CrossMux version (`2.0.0.1-lilygo`) that update checks can compare.
 - On the T5, Controls and Quick Actions name the keys as printed on the case (BOOT, IO48) and no longer list settings for a side key the T5 doesn't have. New T5 installs default BOOT's tap to Previous Page in books, so BOOT pages back and IO48 pages forward.
 
 ### Fixed
