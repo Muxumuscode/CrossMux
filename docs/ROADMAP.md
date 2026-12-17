@@ -1,4 +1,4 @@
-# MuxInk (formerly CrossMux) - Metalio E-Ink 4 Plus
+# MuxInk (formerly CrossMux) — Metalio E-Ink 4 Plus
 
 Planned December 17, 2026. Device expected January 2027. This is a planning record. The rename, hardware specifications, toolchain requirements and reader APIs below still need verification.
 
@@ -10,7 +10,7 @@ Planned December 17, 2026. Device expected January 2027. This is a planning reco
 - [ ] Review GitHub Actions, artifact names, build targets, PlatformIO environment names and CMake project names for old branding. Keep simulator docs, engineering notes, `AGENTS.md` and `CLAUDE.md` consistent.
 - [ ] Check [CloudZao/Metalio-E-INK4-Plus](https://github.com/CloudZao/Metalio-E-INK4-Plus) for board definitions, LVGL, I2S, Bluetooth AT commands and `mcp_server.cc`. Confirm the reported MIT license before reusing code.
 - [ ] Review CrossPoint Reader PR #4277 (`feat-metalio-eink4plus`) for ED047TC2, TPS65185 and 16-level grayscale sleep rendering.
-- [ ] Add a 684 x 1216 portrait profile in the adjacent SDL2 simulator and a matching firmware simulator environment. Preview menus, bezel keys and reading pages. Try 20-28 pt TTF and `.cpfont` defaults at 297 PPI.
+- [ ] Add a 684 × 1216 portrait profile in the adjacent SDL2 simulator and a matching firmware simulator environment. Preview menus, bezel keys and reading pages. Try 20–28 pt TTF and `.cpfont` defaults at 297 PPI.
 
 ## Hardware assumptions to check
 
@@ -18,7 +18,7 @@ Planned December 17, 2026. Device expected January 2027. This is a planning reco
 | --- | --- |
 | MCU and memory | ESP32-S31 RISC-V, 16 MB flash, 16 MB octal PSRAM at 200 MHz |
 | Build | ESP-IDF 6.1+, PlatformIO Core 6.2+, bootloader at `0x2000`. Verify S31 toolchain support and the generated flash map before use. |
-| Display | 4.7-inch parallel ED047TC2_1216, 684 x 1216, 297 PPI, 16 gray levels, EPDiy and TPS65185 PMIC |
+| Display | 4.7-inch parallel ED047TC2_1216, 684 × 1216, 297 PPI, 16 gray levels, EPDiy and TPS65185 PMIC |
 | Input | FT6336U touch at I2C `0x38`, virtual bezel keys, power and volume via TCA9555 at `0x20` |
 | Frontlight | Optional warm and cool channels on GPIO6/7, YX6016N EN/PWM |
 | Audio | 16 kHz duplex I2S, speaker and mic, external Bluetooth audio chip controlled by UART AT commands on GPIO39/38. Do not assume native Classic Bluetooth. |
