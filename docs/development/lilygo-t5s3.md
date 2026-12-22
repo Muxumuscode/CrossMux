@@ -130,6 +130,32 @@ chord's partner and skips the fixed Power + Down screenshot chord;
 `src/ButtonNames.h` supplies the BOOT/IO48 labels. On Dashboard Home the keys
 move a highlight across the dock. Reader menus still use the reader mapping.
 
+## Releases and OTA updates
+
+The `lilygo` build checks
+[Muxumuscode/CrossMux releases](https://github.com/Muxumuscode/CrossMux/releases)
+for updates (`CROSSINK_OTA_RELEASE_URL` in `platformio.ini`). It reports its
+version as `<[crossmux] version>-lilygo`, for example `2.0.0.1-lilygo`: the
+CrossInk base version plus a CrossMux build number.
+
+To publish an update:
+
+1. Bump the last segment of `[crossmux] version` in `platformio.ini`, commit, and
+   push.
+2. Build with `pio run -e lilygo`.
+3. Create a GitHub release tagged `v<version>` (for example `v2.0.0.2`). Do not
+   mark it as a prerelease: the device asks for `releases/latest`, which skips
+   prereleases.
+4. Attach `.pio/build/lilygo/firmware-lilygo.bin` (the app image) under that
+   exact name. OTA picks the first asset named `firmware-lilygo.bin` or
+   `firmware-lilygo-*.bin`, so give any other file a name that doesn't start
+   with `firmware-lilygo`. The full USB image (`firmware.factory.bin`, flashed at
+   `0x0`) goes up as `crossmux-t5-full.bin`.
+
+The T5 then offers the update in Settings when it is online. GitHub publishes a
+SHA-256 for each asset, and the device checks the download against it before
+flashing.
+
 ## Open items
 
 - Text-quality check of upstream's T5 waveform on the glass. Aurora's own
@@ -138,8 +164,6 @@ move a highlight across the dock. Reader menus still use the reader mapping.
   re-deriving against upstream's rewritten touch polling.
 - List-style Home themes (Classic, Lyra, Lyra 3-Covers, RoundedRaff) still leave
   space below a 5-item menu.
-- OTA update checks still read uxjulia/CrossInk releases, which have no T5
-  firmware; point them at this fork's releases or disable them for `lilygo`.
 - Move to the final `v2.0.0` tag when CrossInk publishes it.
 
 ## Parked

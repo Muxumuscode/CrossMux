@@ -13,6 +13,7 @@
 
 ### Changed
 
+- The T5 checks [CrossMux releases](https://github.com/Muxumuscode/CrossMux/releases) for firmware updates instead of CrossInk's, and reports a CrossMux version (`2.0.0.1-lilygo`) that update checks can compare.
 - On the T5, Controls and Quick Actions name the keys as printed on the case (BOOT, IO48) and no longer list settings for a side key the T5 doesn't have. New T5 installs default BOOT's tap to Previous Page in books, so BOOT pages back and IO48 pages forward.
 
 ### Fixed

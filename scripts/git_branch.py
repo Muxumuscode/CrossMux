@@ -128,6 +128,14 @@ def get_crossink_version(project_dir):
     return config.get('crossink', 'version')
 
 
+def get_crossmux_version(project_dir):
+    config = _read_ini(project_dir)
+    if not config.has_option('crossmux', 'version'):
+        warn('No [crossmux] version in platformio.ini; lilygo build version will be "0.0.0.0"')
+        return '0.0.0.0'
+    return config.get('crossmux', 'version')
+
+
 def get_release_candidate_version(project_dir):
     short_hash = os.environ.get('CROSSINK_RC_HASH') or get_git_short_hash(project_dir)
     base_version = re.sub(r'-RC$', '', get_crossink_version(project_dir), flags=re.IGNORECASE)
@@ -209,6 +217,13 @@ def inject_version(env):
             print(f'CrossInk production build version: {version_string}')
         else:
             print(f'CrossInk build version: {version_string}')
+        scoped.append(('CROSSINK_VERSION', f'\\"{version_string}\\"'))
+
+    elif pioenv == 'lilygo':
+        # CrossMux releases are tagged v<crossmux version> and OTA compares that tag
+        # against this string, so it must start with the same numeric version.
+        version_string = f'{get_crossmux_version(project_dir)}-lilygo'
+        print(f'CrossMux build version: {version_string}')
         scoped.append(('CROSSINK_VERSION', f'\\"{version_string}\\"'))
 
     elif pioenv == 'debug':
