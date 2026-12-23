@@ -47,6 +47,18 @@ stays a thin client of the one brain.
   "preset": "going_on|explain|characters", "lang": "en|es"}}` to the brain's `/ask` with the device token header; the reply
   is JSON with `text` (plain text, up to about 1,100 characters).
 
+## Portable core (built 2026-12-23, host-tested, not on a device)
+
+`lib/MiniMux/` is the board-independent part: plain C++17, no Arduino, ArduinoJson or renderer, so it moves unchanged to the
+Metalio E-Ink 4 Plus (or any other board) and is tested on a computer (`test/minimux`, 18 GoogleTest cases, also run under the
+address and undefined-behavior sanitizers). It holds: `clipPassage` (the last 12,000 bytes, never starting inside a UTF-8
+character, preferring a word boundary), `buildAskJson` (typed, preset or spoken question plus the reading context),
+`parseAnswer` (reads `text` or `error` from the brain's reply, handles escapes and garbage), `wrapLines` and `paginate`
+(screen paging through a `measure` callback, so any font works), `base64Encode`, and the `Question` / `QuestionSource` types.
+The firmware will own the board parts only: the touch keyboard, the preset buttons, the Wi-Fi and TLS call, the page text from the
+reader, and later a microphone or push-to-talk button as another `QuestionSource`. The library is not included by any firmware
+file yet, so it adds nothing to a build until it is used. Not compiled for an ESP32 environment: only on a computer.
+
 ## Risks and open questions
 
 - TLS needs free heap next to the reader and the page cache; test with a book open and record free heap before and after.
