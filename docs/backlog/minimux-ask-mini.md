@@ -36,6 +36,17 @@ stays a thin client of the one brain.
 5. The service address and device token live in a file on the SD card, filled in through the web portal. **Never in git: this
    repository is public.**
 
+## Decisions (2026-12-23) and the request the firmware will send
+
+- "What is going on" sends the LAST ~12,000 characters before the reader's position, plus title and author (chapter and progress
+  too), so the brain has context. One-button presets: `going_on`, `explain`, `characters`; a typed question uses the keyboard.
+- Access: inside the reader (a Quick Actions slot) AND the Home bottom menu, for when the reader is the only device at hand.
+- The firmware is not written yet: it will be built and compiled together with the owner in a local session. The brain side is
+  done on its side (not deployed): a JSON POST of
+  `{"text": "<optional typed question>", "reading": {"title", "author", "chapter", "progress": 0-100, "text": "<passage>",
+  "preset": "going_on|explain|characters", "lang": "en|es"}}` to the brain's `/ask` with the device token header; the reply
+  is JSON with `text` (plain text, up to about 1,100 characters).
+
 ## Risks and open questions
 
 - TLS needs free heap next to the reader and the page cache; test with a book open and record free heap before and after.
