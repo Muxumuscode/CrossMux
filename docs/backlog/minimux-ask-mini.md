@@ -1,6 +1,6 @@
 # Backlog: "Ask Mini", an AI reading companion (idea, 2026-12-23; not started)
 
-Status: idea only. Nothing in this repo has been changed for it. Written from the MiniMux side, whose backlog holds the other half:
+Status: text-only beta built on 2026-12-23 for the T5 (see "Ask Mini" in `docs/development/lilygo-t5s3.md`); not yet tested against the deployed brain. Written from the MiniMux side, whose backlog holds the other half:
 `POCKET_ASSISTANT_BACKLOG.md`, section "MiniMux inside CrossMux", in the owner's private MiniMux repository.
 
 ## Goal

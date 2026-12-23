@@ -117,6 +117,8 @@ class HomeActivity final : public Activity {
   void onFileTransferOpen();
   // Switch to the CrossMux Games slot (restarts; returns only on failure).
   void onGamesOpen();
+  // CrossMux Ask Mini: a typed question (restarts into its network boot) or the last answer.
+  void onAskMiniOpen();
   void onPluginsOpen();
   void onReadingStatsOpen();
   void onSavedItemsOpen();

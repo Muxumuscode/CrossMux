@@ -35,6 +35,7 @@ enum class EpubReaderMenuAction : uint8_t {
   SET_BOOK_DICTIONARY,
   STATUS_BAR_SETTINGS,
   RESET_BOOK_READER_SETTINGS,
+  ASK_MINI,  // CrossMux; appended because menu actions cross restarts as numbers
 };
 
 enum class ReaderDrawerTab : uint8_t { Font = 0, Layout = 1, More = 2, Location = 3, Settings = 4, Count };
@@ -157,6 +158,7 @@ enum class ReaderDrawerCatalogItem : uint8_t {
   NearbyPositionSync,
   SendNearbyBook,
   BookWordHoldAction,
+  AskMini,
 };
 
 struct ReaderDrawerAvailability {
@@ -210,6 +212,9 @@ constexpr ReaderDrawerCatalog makeReaderDrawerCatalog(const ReaderDrawerAvailabi
   layout.add(ReaderDrawerCatalogItem::EmbeddedStyle);
 
   auto& more = catalog[static_cast<size_t>(ReaderDrawerTab::More)];
+#if FREEINK_DEVICE_LILYGO
+  more.add(ReaderDrawerCatalogItem::AskMini);  // CrossMux: MiniMux reading companion
+#endif
   if (available.hasDictionary) {
     more.add(ReaderDrawerCatalogItem::Lookup);
     more.add(ReaderDrawerCatalogItem::LookupHistory);

@@ -241,6 +241,39 @@ move a highlight across the dock. Reader menus still use the reader mapping.
   `games` slot and CrossMux keeps running; anything else is a normal CrossMux
   update. Needs the games partition table (one USB flash, see Parked).
 
+## Ask Mini (MiniMux reading companion)
+
+Ask Mini sends a question about the book to the owner's MiniMux brain and shows
+the answer. In a book: reader menu > More > **Ask Mini**, then *What's going
+on?*, *Explain this page*, *Who are these characters?* or *Type a question*.
+On Home (menu and Dashboard dock): **Ask Mini** for a typed question with no
+book, or the **Last answer**.
+
+Setup: put `/.crossmux/minimux.json` on the SD card. It is never in git:
+
+```json
+{ "url": "https://<brain>/ask", "token": "<device token>",
+  "header": "X-Device-Token", "lang": "en" }
+```
+
+`header` names the token header (default `X-Device-Token`); a `url` without
+`/ask` gets it appended; `lang` `es` asks for Spanish answers.
+
+How it works:
+
+- TLS needs internal RAM that an open book holds (`CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC`
+  is off), so asking restarts into the `ASK_MINI` network boot, like KOReader
+  Sync. The reader saves the request to `/.crossmux/ask/request.json` first.
+- The passage is the current chapter up to the end of the visible page, read
+  back from the section cache, about 12,000 bytes (`lib/MiniMux` `clipPassage`).
+  Earlier chapters are not included.
+- The brain gets one JSON POST (`buildAskJson`) and answers with `text` or
+  `error` (`parseAnswer`). The answer is paged on screen and kept in
+  `/.crossmux/ask/answer.txt`; Back returns to the same page (or Home).
+- Like the other HTTPS clients here, the certificate is not verified (the
+  wolfSSL transport has no CA bundle), so use it on networks you trust.
+- Code: `src/minimux/AskMini.*`, `src/activities/network/AskMiniActivity.*`,
+  the board-independent core in `lib/MiniMux` (host tests in `test/minimux`).
 ## Open items
 
 - Text-quality check of upstream's T5 waveform on the glass. Aurora's own

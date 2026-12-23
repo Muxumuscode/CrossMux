@@ -79,16 +79,20 @@
 #include "SilentRestart.h"
 #include "WordRef.h"
 #include "activities/home/RecentBookProgress.h"
+#include "activities/network/AskMiniActivity.h"
 #include "activities/reader/ControlsOptionsActivity.h"
 #include "activities/settings/HyphenationManagerActivity.h"
 #include "activities/settings/StatusBarSettingsActivity.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/IntervalSelectionActivity.h"
+#include "activities/util/KeyboardEntryActivity.h"
+#include "activities/util/OptionSelectionActivity.h"
 #include "clippings/ClippingHighlightGeometry.h"
 #include "clippings/ClippingMatchTracker.h"
 #include "clippings/ClippingTextMatcher.h"
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
+#include "minimux/AskMini.h"
 #if CROSSINK_APP_CAP_TOUCH
 #include "components/TouchHeaderBackButton.h"
 #endif
@@ -4165,6 +4169,103 @@ std::unique_ptr<Page> EpubReaderActivity::reloadDictionaryLookupPageCallback(voi
   return static_cast<EpubReaderActivity*>(context)->reloadDictionaryLookupPage(pageOffset);
 }
 
+void EpubReaderActivity::openAskMini() {
+  if (!epub || !AskMini::isConfigured()) {
+    drawToast(renderer, tr(STR_ASK_MINI_NOT_SET_UP));
+    delay(1800);
+    requestUpdate();
+    return;
+  }
+  // The order matches the minimux::Preset values after None; the last row opens the keyboard.
+  static constexpr uint8_t TYPE_ROW = 3;
+  std::vector<std::string> options;
+  options.reserve(4);
+  options.emplace_back(tr(STR_ASK_MINI_GOING_ON));
+  options.emplace_back(tr(STR_ASK_MINI_EXPLAIN));
+  options.emplace_back(tr(STR_ASK_MINI_CHARACTERS));
+  options.emplace_back(tr(STR_ASK_MINI_TYPE));
+  auto picker = makeUniqueNoThrow<OptionSelectionActivity>(renderer, mappedInput, "AskMini", StrId::STR_ASK_MINI,
+                                                           options, 0, true, mappedInput.hasTouchHardware());
+  if (!picker) {
+    LOG_ERR("ASK", "Cannot allocate the question picker");
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(picker), [this, options](const ActivityResult& result) {
+    const auto* choice = result.isCancelled ? nullptr : std::get_if<OptionSelectionResult>(&result.data);
+    if (!choice || choice->index > TYPE_ROW) {
+      requestUpdate();
+      return;
+    }
+    if (choice->index < TYPE_ROW) {
+      sendAskMini(static_cast<uint8_t>(choice->index + 1), std::string(), options[choice->index]);
+      return;
+    }
+    auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_ASK_MINI_TYPE), "", 300);
+    if (!keyboard) {
+      LOG_ERR("ASK", "Cannot allocate the keyboard");
+      requestUpdate();
+      return;
+    }
+    startActivityForResult(std::move(keyboard), [this](const ActivityResult& typed) {
+      const auto* text = typed.isCancelled ? nullptr : std::get_if<KeyboardResult>(&typed.data);
+      if (!text || text->text.empty()) {
+        requestUpdate();
+        return;
+      }
+      sendAskMini(static_cast<uint8_t>(minimux::Preset::None), text->text, text->text);
+    });
+  });
+}
+
+void EpubReaderActivity::sendAskMini(const uint8_t preset, const std::string& typed, const std::string& label) {
+  AskMini::Config config;
+  if (!AskMini::loadConfig(config)) {
+    drawToast(renderer, tr(STR_ASK_MINI_NOT_SET_UP));
+    delay(1800);
+    requestUpdate();
+    return;
+  }
+  drawToast(renderer, tr(STR_ASK_MINI_ASKING));
+
+  minimux::Question question;
+  question.text = typed;
+  question.preset = static_cast<minimux::Preset>(preset);
+  minimux::ReadingContext reading;
+  reading.title = epub->getTitle();
+  reading.author = epub->getAuthor();
+  const int tocIndex = epub->getTocIndexForSpineIndex(currentSpineIndex);
+  if (tocIndex >= 0) reading.chapter = epub->getTocItem(tocIndex).title;
+  reading.progress = static_cast<int>(std::lround(getCurrentBookProgressPercent()));
+  reading.preset = question.preset;
+  reading.spanish = config.spanish;
+  if (section) reading.passage = AskMini::collectPassage(*section, section->currentPage);
+  LOG_INF("ASK", "preset=%u typed=%u passage=%u progress=%d free=%u", preset, static_cast<unsigned>(typed.size()),
+          static_cast<unsigned>(reading.passage.size()), reading.progress, ESP.getFreeHeap());
+
+  const bool saved = AskMini::saveRequest(question, &reading, label);
+  // Free the passage before the restart path allocates anything.
+  reading.passage.clear();
+  reading.passage.shrink_to_fit();
+  if (!saved || !saveProgressBeforeRestart()) {
+    drawToast(renderer, tr(STR_ASK_MINI_SAVE_FAILED));
+    delay(1800);
+    requestUpdate();
+    return;
+  }
+  auto handoff =
+      makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInput, AskMiniActivity::Mode::Handoff, AskMini::FROM_READER);
+  if (!handoff) {
+    LOG_ERR("ASK", "OOM: restart handoff (free=%u maxAlloc=%u)", ESP.getFreeHeap(), ESP.getMaxAllocHeap());
+    drawToast(renderer, tr(STR_MEMORY_ERROR));
+    delay(1200);
+    requestUpdate();
+    return;
+  }
+  pauseReadingPaceTimer("ask_mini");
+  activityManager.replaceActivity(std::move(handoff));
+}
+
 void EpubReaderActivity::openWordSelect(bool framebufferContainsPage, int initialTouchX, int initialTouchY,
                                         bool autoLookupInitialWord) {
   std::unique_ptr<Page> pageForLookup;
@@ -4706,6 +4807,9 @@ void EpubReaderActivity::onReaderMenuConfirm(EpubReaderMenuAction action, const 
       }
       break;
     }
+    case EpubReaderMenuAction::ASK_MINI:
+      openAskMini();
+      break;
     case EpubReaderMenuAction::NEARBY_POSITION_SYNC: {
       const int currentPage = section ? section->currentPage : nextPageNumber;
       const int totalPages = section ? section->estimatedTotalPages() : std::max(1, cachedChapterTotalPageCount);

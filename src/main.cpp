@@ -124,6 +124,7 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "activities/ActivityManager.h"
 #include "activities/boot_sleep/ImageFolderIndex.h"
 #include "activities/home/BookActions.h"
+#include "activities/network/AskMiniActivity.h"
 #include "activities/reader/EpubReaderActivity.h"
 #include "activities/reader/EpubReaderMenuModel.h"
 #include "activities/reader/KOReaderSyncActivity.h"
@@ -2048,6 +2049,17 @@ void setup() {
         } else {
           LOG_ERR("MAIN", "OOM: Manage Fonts activity after minimal boot (free=%u maxAlloc=%u)", ESP.getFreeHeap(),
                   ESP.getMaxAllocHeap());
+        }
+        break;
+      }
+      case NetworkBootTarget::ASK_MINI: {
+        auto ask = makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInputManager, AskMiniActivity::Mode::Network,
+                                                      snapshotPayload);
+        if (ask) {
+          activityManager.replaceActivity(std::move(ask));
+          launched = true;
+        } else {
+          LOG_ERR("MAIN", "OOM: Ask Mini after minimal boot");
         }
         break;
       }
