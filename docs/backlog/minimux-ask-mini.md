@@ -19,8 +19,9 @@ stays a thin client of the one brain.
 
 ## Fit with this repo
 
-- CrossInk's scope (`SCOPE.md`) excludes interactive apps. This is a personal build, so it is allowed here, but it should live in
-  its own module and be gated by a setting so upstream merges stay clean.
+- CrossMux is the owner's own project, built on CrossInk only as a baseline. CrossInk's scope and philosophy (`SCOPE.md`) do not
+  bind it, so features such as this one need no upstream justification. A separate module is still worth keeping if upstream fixes
+  are pulled in later, because it merges cleanly.
 - Hardware: the LilyGo T5-4.7 S3 Pro Lite (`env:lilygo`) has touch and Wi-Fi; `docs/development/lilygo-t5s3.md` mentions no
   microphone or speaker, so a first version is text only. A future device with a microphone and speaker could add voice.
 - Existing pieces to reuse (read, not built or run): `KeyboardEntryActivity`, `WifiSelectionActivity`, `SecureHttpClient` and the
@@ -79,8 +80,9 @@ Other readers will not have the owner's assistant. A possible path, none of it b
 - Memory without any external service: a local reading journal on the SD card (books, status, dates, short notes), summarized into
   the prompt and exportable, with external memory services as an optional sync target.
 - Privacy: off by default, a clear notice that page text leaves the device, no default cloud, no key shipped.
-- Fit with `SCOPE.md`: optional and setting-gated, or an SD plugin (unchecked whether a plugin can add a reader action); translate
-  the presets through the existing i18n system; voice only on boards with a microphone.
+- Fit: for the public build it can be a normal setting-gated feature of CrossMux (the owner is free to choose), or an SD plugin
+  (unchecked whether a plugin can add a reader action); translate the presets through the existing i18n system; voice only on
+  boards with a microphone.
 
 ## Risks and open questions
 
