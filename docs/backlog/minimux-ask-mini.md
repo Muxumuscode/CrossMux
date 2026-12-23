@@ -1,0 +1,61 @@
+# Backlog: "Ask Mini", an AI reading companion (idea, 2026-12-23; not started)
+
+Status: idea only. Nothing in this repo has been changed for it. Written from the MiniMux side, whose backlog holds the other half:
+`POCKET_ASSISTANT_BACKLOG.md`, section "MiniMux inside CrossMux", in the owner's private MiniMux repository.
+
+## Goal
+
+CrossMux is the owner's personal build. The owner also runs MiniMux, a personal voice assistant (a small "brain" service plus a
+watch, a pod and a phone app) that already remembers who they are. The idea is to make CrossMux another window into that same
+brain, in both directions:
+
+1. **Ask while reading.** On a page, press a button and ask (typed, preset or later by voice): "Explain what is going on in this
+   section, I am a little lost." The answer uses the page and what MiniMux knows about the reader.
+2. **Teach the brain what is being read.** The brain keeps one small "currently reading" note (book, chapter) and short notes about
+   what confused or interested the reader, so MiniMux and the other devices get more useful over time.
+
+This is deliberately not an AI built into the firmware: a second assistant inside CrossMux would not know the reader. CrossMux
+stays a thin client of the one brain.
+
+## Fit with this repo
+
+- CrossInk's scope (`SCOPE.md`) excludes interactive apps. This is a personal build, so it is allowed here, but it should live in
+  its own module and be gated by a setting so upstream merges stay clean.
+- Hardware: the LilyGo T5-4.7 S3 Pro Lite (`env:lilygo`) has touch and Wi-Fi; `docs/development/lilygo-t5s3.md` mentions no
+  microphone or speaker, so a first version is text only. A future device with a microphone and speaker could add voice.
+- Existing pieces to reuse (read, not built or run): `KeyboardEntryActivity`, `WifiSelectionActivity`, `SecureHttpClient` and the
+  TLS free-heap guard used by `StatsUploadClient`, `ClipSelectionActivity` (page text selection), the `*Store` classes for SD
+  settings, and `AGENTS.md`'s activity and result-callback rules.
+
+## Beta plan (text only)
+
+1. A new "Ask Mini" activity, reachable from the Home dock and a reader quick action.
+2. Preset buttons (Explain this page, Who is this character, Summarize so far without spoilers) plus the touch keyboard.
+3. Send over Wi-Fi with `SecureHttpClient`: the question plus title, author, chapter, progress and the current page text.
+4. Show the answer on a paged full screen.
+5. The service address and device token live in a file on the SD card, filled in through the web portal. **Never in git: this
+   repository is public.**
+
+## Decisions (2026-12-23) and the request the firmware will send
+
+- "What is going on" sends the LAST ~12,000 characters before the reader's position, plus title and author (chapter and progress
+  too), so the brain has context. One-button presets: `going_on`, `explain`, `characters`; a typed question uses the keyboard.
+- Access: inside the reader (a Quick Actions slot) AND the Home bottom menu, for when the reader is the only device at hand.
+- The firmware is not written yet: it will be built and compiled together with the owner in a local session. The brain side is
+  done on its side (not deployed): a JSON POST of
+  `{"text": "<optional typed question>", "reading": {"title", "author", "chapter", "progress": 0-100, "text": "<passage>",
+  "preset": "going_on|explain|characters", "lang": "en|es"}}` to the brain's `/ask` with the device token header; the reply
+  is JSON with `text` (plain text, up to about 1,100 characters).
+
+## Risks and open questions
+
+- TLS needs free heap next to the reader and the page cache; test with a book open and record free heap before and after.
+- E-ink refresh makes this a lookup tool, not a live conversation.
+- Sending page text is a privacy and copyright choice: small, current page only, personal use.
+- Needs Wi-Fi; maybe queue a question for later when offline.
+- Spoiler guard: the brain must answer only from what has been read so far (progress is sent with each question).
+
+## Test plan (when built)
+
+Ten lookups in English and Spanish on a real book; time from tap to answer; free heap with a book open; check the brain's reading
+memory stays small and correct after a week.
