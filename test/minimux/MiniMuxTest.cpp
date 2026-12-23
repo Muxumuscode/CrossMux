@@ -21,7 +21,8 @@ TEST(MiniMuxClip, KeepsTheEndNotTheStart) {
 
 TEST(MiniMuxClip, OpensAtAWordBoundary) {
   std::string out = clipPassage("0123456789 alpha beta gamma delta", 24);
-  EXPECT_EQ(out.find("alpha") == 0 || out.find("beta") == 0 || out.find("gamma") == 0 || out.find("delta") == 0, true) << out;
+  EXPECT_EQ(out.find("alpha") == 0 || out.find("beta") == 0 || out.find("gamma") == 0 || out.find("delta") == 0, true)
+      << out;
 }
 
 TEST(MiniMuxClip, NeverStartsInsideAUtf8Character) {
@@ -47,7 +48,11 @@ TEST(MiniMuxJson, InvalidUtf8BecomesReplacement) {
 }
 
 TEST(MiniMuxBase64, KnownVectors) {
-  auto enc = [](const std::string& s) { std::string o; base64Encode(reinterpret_cast<const uint8_t*>(s.data()), s.size(), o); return o; };
+  auto enc = [](const std::string& s) {
+    std::string o;
+    base64Encode(reinterpret_cast<const uint8_t*>(s.data()), s.size(), o);
+    return o;
+  };
   EXPECT_EQ(enc(""), "");
   EXPECT_EQ(enc("f"), "Zg==");
   EXPECT_EQ(enc("fo"), "Zm8=");
@@ -57,17 +62,27 @@ TEST(MiniMuxBase64, KnownVectors) {
 
 TEST(MiniMuxRequest, TypedQuestionWithReading) {
   ReadingContext r;
-  r.title = "Dune"; r.author = "Frank Herbert"; r.chapter = "Chapter 3"; r.progress = 42; r.passage = "Paul looked at \"the sand\".";
-  Question q; q.text = "who is Chani?";
+  r.title = "Dune";
+  r.author = "Frank Herbert";
+  r.chapter = "Chapter 3";
+  r.progress = 42;
+  r.passage = "Paul looked at \"the sand\".";
+  Question q;
+  q.text = "who is Chani?";
   std::string j = buildAskJson(q, &r);
   EXPECT_EQ(j,
-    "{\"text\":\"who is Chani?\",\"reading\":{\"title\":\"Dune\",\"author\":\"Frank Herbert\",\"chapter\":\"Chapter 3\","
-    "\"progress\":42,\"text\":\"Paul looked at \\\"the sand\\\".\",\"lang\":\"en\"}}");
+            "{\"text\":\"who is Chani?\",\"reading\":{\"title\":\"Dune\",\"author\":\"Frank "
+            "Herbert\",\"chapter\":\"Chapter 3\","
+            "\"progress\":42,\"text\":\"Paul looked at \\\"the sand\\\".\",\"lang\":\"en\"}}");
 }
 
 TEST(MiniMuxRequest, PresetNeedsNoTypedText) {
-  ReadingContext r; r.title = "T"; r.passage = "p"; r.spanish = true;
-  Question q; q.preset = Preset::GoingOn;
+  ReadingContext r;
+  r.title = "T";
+  r.passage = "p";
+  r.spanish = true;
+  Question q;
+  q.preset = Preset::GoingOn;
   std::string j = buildAskJson(q, &r);
   EXPECT_EQ(j.find("\"text\":\"\""), std::string::npos);
   EXPECT_NE(j.find("\"preset\":\"going_on\""), std::string::npos);
@@ -77,19 +92,26 @@ TEST(MiniMuxRequest, PresetNeedsNoTypedText) {
 }
 
 TEST(MiniMuxRequest, SpokenQuestionCarriesBase64Audio) {
-  ReadingContext r; r.title = "T"; r.passage = "p";
-  Question q; q.wav = {'f', 'o', 'o'};
+  ReadingContext r;
+  r.title = "T";
+  r.passage = "p";
+  Question q;
+  q.wav = {'f', 'o', 'o'};
   std::string j = buildAskJson(q, &r);
   EXPECT_NE(j.find("\"audio\":\"Zm9v\""), std::string::npos);
 }
 
 TEST(MiniMuxRequest, PlainQuestionHasNoReading) {
-  Question q; q.text = "hi";
+  Question q;
+  q.text = "hi";
   EXPECT_EQ(buildAskJson(q, nullptr), "{\"text\":\"hi\"}");
 }
 
 TEST(MiniMuxAnswer, ReadsTextAndSkipsOtherKeys) {
-  Answer a = parseAnswer("{\"text\":\"Line one.\\nSay \\\"hi\\\" \\u00e1 \\ud83d\\ude00\",\"heard\":{\"x\":[1,2,{\"text\":\"no\"}]},\"cost\":0.001}", 200);
+  Answer a = parseAnswer(
+      "{\"text\":\"Line one.\\nSay \\\"hi\\\" \\u00e1 "
+      "\\ud83d\\ude00\",\"heard\":{\"x\":[1,2,{\"text\":\"no\"}]},\"cost\":0.001}",
+      200);
   ASSERT_TRUE(a.ok);
   EXPECT_EQ(a.text, "Line one.\nSay \"hi\" \xC3\xA1 \xF0\x9F\x98\x80");
 }
