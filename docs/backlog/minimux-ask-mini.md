@@ -59,6 +59,29 @@ The firmware will own the board parts only: the touch keyboard, the preset butto
 reader, and later a microphone or push-to-talk button as another `QuestionSource`. The library is not included by any firmware
 file yet, so it adds nothing to a build until it is used. Not compiled for an ESP32 environment: only on a computer.
 
+## Library and reading sync (idea, not started)
+
+The assistant is more useful if it knows what the reader owns and plans to read. CrossMux would send facts; the assistant learns
+reasons from conversation. Send: a library catalogue (title and author from the SD card), reading status with dates (queued, reading,
+finished, abandoned), short highlights and clippings, and a "want to read" mark (a queue shelf, since the reader cannot guess
+intent). Existing pieces to build on: `ClippingStore`, `BookmarkStore`, reading stats and `StatsUploadClient`. Rules: the catalogue
+goes to the owner's private service, never into git; keep highlights short; dedupe messy EPUB metadata on sync; the reader owns
+status, conversation owns opinions.
+
+## Generalizing for other CrossMux users (idea, not a priority)
+
+Other readers will not have the owner's assistant. A possible path, none of it built:
+- An "assistant provider" setting (endpoint, token, type): the owner's service, any OpenAI-compatible chat endpoint (a hosted one or a
+  model on the home network), or a plain webhook. For compatible endpoints the portable core would gain a prompt builder (with a
+  spoiler guard).
+- Avoid keeping a provider API key on the device: prefer a small reference proxy (a free-tier Worker, an example in this repo) that
+  holds the key, so the device keeps only a revocable token.
+- Memory without any external service: a local reading journal on the SD card (books, status, dates, short notes), summarized into
+  the prompt and exportable, with external memory services as an optional sync target.
+- Privacy: off by default, a clear notice that page text leaves the device, no default cloud, no key shipped.
+- Fit with `SCOPE.md`: optional and setting-gated, or an SD plugin (unchecked whether a plugin can add a reader action); translate
+  the presets through the existing i18n system; voice only on boards with a microphone.
+
 ## Risks and open questions
 
 - TLS needs free heap next to the reader and the page cache; test with a book open and record free heap before and after.
