@@ -353,4 +353,13 @@ class BaseTheme {
   static void drawBatteryOutline(const GfxRenderer& renderer, int x, int y, int battWidth, int rectHeight,
                                  bool foregroundBlack = true);
   static void drawBatteryLightningBolt(const GfxRenderer& renderer, int boltX, int boltY, bool foregroundBlack = false);
+
+  // CrossMux charging badge: the logo's ink drop with a lightning bolt cut
+  // through it, drawn beside the battery while external power is present.
+  static constexpr int chargingDropHeight = StatusBarMetrics::batteryHeight + 8;
+  static constexpr int chargingDropWidth = 2 * (chargingDropHeight * 7 / 20) + 1;
+  static constexpr int chargingDropSpacing = 5;
+  static bool chargingBadgeVisible();
+  // (x, y) is the top-left of the drop's bounding box.
+  static void drawChargingDrop(const GfxRenderer& renderer, int x, int y, bool foregroundBlack = true);
 };

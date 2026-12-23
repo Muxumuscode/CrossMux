@@ -26,9 +26,11 @@
 - On the T5, the version shows as `CrossMux 2.0.0.1` at the bottom of Settings, in About, on the boot screen, and in Check for Updates.
 - On the T5, Check for Updates now follows CrossMux's own releases instead of CrossInk's. CrossMux builds are numbered `2.0.0.1`, `2.0.0.2`, and so on, and devices only update to full releases, never pre-releases.
 - On the T5, Controls and Quick Actions name the keys as printed on the case (BOOT, IO48) and no longer list settings for a side key the T5 doesn't have. New T5 installs default BOOT's tap to Previous Page in books, so BOOT pages back and IO48 pages forward.
+- While on external power, a small ink drop with a lightning bolt appears beside the battery (Home header and reader status bar), and the battery keeps showing its level instead of a solid fill.
 
 ### Fixed
 
+- "Charging" is detected from the charger's input rail (the T5's BQ25896 VBUS), so it stays on when the battery is full and the cable is still in.
 - Time left follows how you're reading now. The reader keeps a "recent pace" per book that each page nudges a little (a skimmed page or a long pause counts for less), so the estimate drifts instead of jumping, and it carries over when you reopen the book. Time left counts down a minute at a time and only goes up when your pace really slows. Pages/min shows two decimals, so it no longer looks stuck at 1.0. Dashboard Home shows your recent pace beside a short title, with an arrow when it is more than 10% faster or slower than your average for that book.
 - Chapter headings are no longer hyphenated (CrossPoint #4442). Books re-lay out their chapters once.
 - Books whose spine ends in a `linear="no"` contents or notes page now end after the last chapter instead of opening that page as one more chapter; Back from the end screen returns to the last chapter (from Aurora). Books rebuild their metadata once.

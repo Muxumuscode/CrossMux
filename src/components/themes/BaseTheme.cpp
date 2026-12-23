@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <string>
@@ -70,23 +71,53 @@ void BaseTheme::drawBatteryLightningBolt(const GfxRenderer& renderer, int boltX,
 
 void BaseTheme::fillBatteryIcon(const GfxRenderer& renderer, Rect rect, uint16_t percentage,
                                 const bool foregroundBlack) const {
-  const bool charging = gpio.isUsbConnected();
-
-  if (charging) {
-    // Solid fill when charging so lightning bolt is visible.
-    renderer.fillRect(rect.x + 2, rect.y + 2, rect.width - 5, rect.height - 4, foregroundBlack);
-    drawBatteryLightningBolt(renderer, rect.x + 4, rect.y + 2, !foregroundBlack);
-  } else {
-    if (percentage > 10) {
-      renderer.fillRect(rect.x + 2, rect.y + 2, 3, rect.height - 4, foregroundBlack);
-    }
-    if (percentage > 40) {
-      renderer.fillRect(rect.x + 6, rect.y + 2, 3, rect.height - 4, foregroundBlack);
-    }
-    if (percentage > 70) {
-      renderer.fillRect(rect.x + 10, rect.y + 2, 3, rect.height - 4, foregroundBlack);
-    }
+  // The level bars stay visible on external power; the ink-drop badge beside
+  // the battery (drawChargingDrop) is what marks charging.
+  if (percentage > 10) {
+    renderer.fillRect(rect.x + 2, rect.y + 2, 3, rect.height - 4, foregroundBlack);
   }
+  if (percentage > 40) {
+    renderer.fillRect(rect.x + 6, rect.y + 2, 3, rect.height - 4, foregroundBlack);
+  }
+  if (percentage > 70) {
+    renderer.fillRect(rect.x + 10, rect.y + 2, 3, rect.height - 4, foregroundBlack);
+  }
+}
+
+bool BaseTheme::chargingBadgeVisible() { return gpio.isUsbConnected(); }
+
+void BaseTheme::drawChargingDrop(const GfxRenderer& renderer, const int x, const int y, const bool foregroundBlack) {
+  // Teardrop: a circle at the bottom, closed by the two tangents to a tip at
+  // the top. The arc runs from one tangent point around the bottom to the other.
+  constexpr int h = chargingDropHeight;
+  constexpr int r = h * 7 / 20;
+  constexpr int arcPoints = 17;
+  const int cx = x + r;
+  const int cy = y + h - r;
+  const float tangentDeg = 90.0f - std::asin(static_cast<float>(r) / static_cast<float>(cy - y)) * 57.29578f;
+  int xs[arcPoints + 1];
+  int ys[arcPoints + 1];
+  xs[0] = cx;
+  ys[0] = y;
+  for (int i = 0; i < arcPoints; ++i) {
+    const float deg = tangentDeg + (360.0f - 2.0f * tangentDeg) * static_cast<float>(i) / (arcPoints - 1);
+    const float rad = deg / 57.29578f;
+    xs[i + 1] = cx + static_cast<int>(std::lround(r * std::sin(rad)));
+    ys[i + 1] = cy - static_cast<int>(std::lround(r * std::cos(rad)));
+  }
+  renderer.fillPolygon(xs, ys, arcPoints + 1, foregroundBlack);
+
+  // Lightning bolt cut out of the drop's round body, in units of r/7.
+  constexpr float bolt[6][2] = {{1.5f, -8.0f}, {-3.5f, 1.0f}, {-0.5f, 1.0f},
+                                {-1.5f, 7.5f}, {3.5f, -1.5f}, {0.5f, -1.5f}};
+  const float scale = static_cast<float>(r) / 7.0f;
+  int bx[6];
+  int by[6];
+  for (int i = 0; i < 6; ++i) {
+    bx[i] = cx + static_cast<int>(std::lround(bolt[i][0] * scale));
+    by[i] = cy - 1 + static_cast<int>(std::lround(bolt[i][1] * scale));
+  }
+  renderer.fillPolygon(bx, by, 6, !foregroundBlack);
 }
 
 void BaseTheme::drawBatteryLeft(const GfxRenderer& renderer, Rect rect, const uint16_t percentage,
@@ -96,15 +127,21 @@ void BaseTheme::drawBatteryLeft(const GfxRenderer& renderer, Rect rect, const ui
   // box. Lift it one pixel to center it with the percentage text.
   const int y = rect.y + 5 + (renderer.getLineHeight(fontId) - renderer.getLineHeight(SMALL_FONT_ID)) / 2;
 
+  int badgeX = rect.x + rect.width + chargingDropSpacing;
   if (showPercentage) {
     const auto percentageText = std::to_string(percentage) + "%";
     renderer.drawText(fontId, rect.x + batteryPercentSpacing + rect.width, rect.y, percentageText.c_str(),
                       foregroundBlack);
+    badgeX = rect.x + rect.width + batteryPercentSpacing + renderer.getTextWidth(fontId, percentageText.c_str()) +
+             chargingDropSpacing;
   }
 
   const Rect iconRect{rect.x, y, rect.width, rect.height};
   drawBatteryOutline(renderer, rect.x, y, rect.width, rect.height, foregroundBlack);
   fillBatteryIcon(renderer, iconRect, percentage, foregroundBlack);
+  if (chargingBadgeVisible()) {
+    drawChargingDrop(renderer, badgeX, y + rect.height / 2 - chargingDropHeight / 2, foregroundBlack);
+  }
 }
 
 void BaseTheme::drawBatteryRight(const GfxRenderer& renderer, Rect rect, const uint16_t percentage,
@@ -113,16 +150,22 @@ void BaseTheme::drawBatteryRight(const GfxRenderer& renderer, Rect rect, const u
   // rect.x is already positioned for the icon (drawHeader calculated it)
   const int y = rect.y + 5 + (renderer.getLineHeight(fontId) - renderer.getLineHeight(SMALL_FONT_ID)) / 2;
 
+  int badgeRight = rect.x - chargingDropSpacing;
   if (showPercentage) {
     const auto percentageText = std::to_string(percentage) + "%";
     const int textWidth = renderer.getTextWidth(fontId, percentageText.c_str());
     renderer.drawText(fontId, rect.x - textWidth - batteryPercentSpacing, rect.y, percentageText.c_str(),
                       foregroundBlack);
+    badgeRight = rect.x - textWidth - batteryPercentSpacing - chargingDropSpacing;
   }
 
   const Rect iconRect{rect.x, y, rect.width, rect.height};
   drawBatteryOutline(renderer, rect.x, y, rect.width, rect.height, foregroundBlack);
   fillBatteryIcon(renderer, iconRect, percentage, foregroundBlack);
+  if (chargingBadgeVisible()) {
+    drawChargingDrop(renderer, badgeRight - chargingDropWidth, y + rect.height / 2 - chargingDropHeight / 2,
+                     foregroundBlack);
+  }
 }
 
 Rect BaseTheme::buttonMenuTouchTarget(const Rect rowRect, const Rect menuRect, const bool isLastItem,
@@ -921,6 +964,7 @@ void BaseTheme::drawReaderStatusBar(const GfxRenderer& renderer, const ReaderSta
 
   const bool batteryIcon = config.batteryStyle != ReaderStatusBarBatteryStyle::PercentOnly;
   const bool batteryPercent = config.batteryStyle != ReaderStatusBarBatteryStyle::IconOnly;
+  const bool chargingBadge = batteryIcon && config.contains(ReaderStatusBarItem::Battery) && chargingBadgeVisible();
   // Measure and draw the same value even when the battery poll interval expires mid-render.
   const uint16_t batteryPercentage =
       content.batteryPercentage >= 0
@@ -977,6 +1021,7 @@ void BaseTheme::drawReaderStatusBar(const GfxRenderer& renderer, const ReaderSta
         snprintf(percent, sizeof(percent), "%u%%", static_cast<unsigned>(batteryPercentage));
         width += batteryPercentSpacing + renderer.getTextWidth(fontId, percent);
       }
+      if (chargingBadge) width += chargingDropSpacing + chargingDropWidth;
       return width;
     }
     char scratch[48];
