@@ -1,7 +1,7 @@
 """Open every CMD:OPEN screen on the T5, screenshot each, and build a contact sheet.
 
 usage: python screen_tour.py COM7 <out_dir>
-Needs a CrossMux build with CMD:OPEN, CMD:SCREENSHOT; pip install pyserial pillow.
+Needs a InkMux build with CMD:OPEN, CMD:SCREENSHOT; pip install pyserial pillow.
 Reader views open the last book you read (APP_STATE.openEpubPath).
 """
 import re, sys, time

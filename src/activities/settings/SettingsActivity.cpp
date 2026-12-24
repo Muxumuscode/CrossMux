@@ -99,8 +99,12 @@ StrId uiFontErrorString(const FontLoadError error) {
 }  // namespace
 
 const StrId SettingsActivity::categoryNames[categoryCount] = {StrId::STR_CAT_DISPLAY, StrId::STR_CAT_READER,
-                                                              StrId::STR_CAT_CONTROLS, StrId::STR_CAT_SYSTEM,
-                                                              StrId::STR_CAT_MINIMUX};
+                                                              StrId::STR_CAT_CONTROLS, StrId::STR_CAT_SYSTEM
+#if INKMUX_PRIME
+                                                              ,
+                                                              StrId::STR_CAT_MINIMUX
+#endif
+};
 
 namespace {
 constexpr int systemVersionFooterSideMargin = 20;

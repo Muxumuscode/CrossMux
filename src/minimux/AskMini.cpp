@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "CrossPointSettings.h"
+#include "InkMuxBuild.h"
 
 namespace AskMini {
 namespace {
@@ -99,6 +100,7 @@ bool loadConfig(Config& out) {
 }
 
 bool isConfigured() {
+  if (!inkmux::kPrime) return false;  // MiniMux is InkMux Prime only (src/InkMuxBuild.h)
   Config config;
   return loadConfig(config);
 }

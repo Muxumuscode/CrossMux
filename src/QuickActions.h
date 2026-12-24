@@ -9,6 +9,7 @@
 #include <functional>
 
 #include "CrossPointSettings.h"
+#include "InkMuxBuild.h"
 
 class OptionPopup;
 
@@ -116,7 +117,7 @@ inline bool isActionAvailable(const uint8_t action) {
   if (action == CrossPointSettings::TOGGLE_TOUCHSCREEN || action == CrossPointSettings::TOGGLE_PAGE_TURN_GESTURES)
     return gpio.hasTouch();
   if (action == CrossPointSettings::HOME_READER || action == CrossPointSettings::BACK_HOME) return true;
-#if FREEINK_DEVICE_LILYGO
+#if FREEINK_DEVICE_LILYGO && INKMUX_PRIME  // MiniMux: InkMux Prime only (src/InkMuxBuild.h)
   if (action == CrossPointSettings::ASK_MINIMUX) return true;
 #else
   if (action == CrossPointSettings::ASK_MINIMUX) return false;

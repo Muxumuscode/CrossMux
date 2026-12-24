@@ -617,7 +617,7 @@ class EpubReaderActivity final : public Activity {
   static std::unique_ptr<Page> reloadDictionaryLookupPageCallback(void* context, int pageOffset);
   void onReaderMenuConfirm(EpubReaderMenuAction action, bool returnToReaderMenu = false,
                            const PendingOverlayResume* replacementResume = nullptr);
-  // CrossMux Ask Mini: picker, then the request and the restart into its network boot.
+  // InkMux Ask Mini: picker, then the request and the restart into its network boot.
   // `preset` is a minimux::Preset value; `typed` is the keyboard question.
   void openAskMini();
   void openRateBook();

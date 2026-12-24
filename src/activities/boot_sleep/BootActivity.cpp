@@ -15,6 +15,7 @@
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "ImageFolderIndex.h"
+#include "InkMuxBuild.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "images/Logo120.h"
@@ -131,8 +132,8 @@ void drawDefaultBootLogo(const GfxRenderer& renderer) {
 
   renderer.clearScreen();
   renderer.drawImage(Logo120, (pageWidth - 120) / 2, (pageHeight - 120) / 2, 120, 120);
-  // CrossMux name, the CrossInk credit, then the boot status.
-  renderer.drawCenteredText(UI_12_FONT_ID, pageHeight / 2 + 70, tr(STR_CROSSINK), true, EpdFontFamily::BOLD);
+  // InkMux name, the CrossInk credit, then the boot status.
+  renderer.drawCenteredText(UI_12_FONT_ID, pageHeight / 2 + 70, inkmux::productName(), true, EpdFontFamily::BOLD);
   renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 102, tr(STR_BUILT_ON_CROSSINK));
   renderer.drawCenteredText(SMALL_FONT_ID, pageHeight / 2 + 128, tr(STR_BOOTING));
   const auto safe = UITheme::getInstance().getScreenSafeArea(renderer);

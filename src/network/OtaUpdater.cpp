@@ -30,7 +30,11 @@ namespace {
 
 constexpr char latestReleaseUrl[] = CROSSINK_OTA_RELEASE_URL;
 
-#ifdef CROSSINK_OTA_ASSET_STEM
+#if defined(INKMUX_PRIME) && INKMUX_PRIME
+// InkMux Prime (src/InkMuxBuild.h) has its own app image, so it never updates itself to the public InkMux build.
+constexpr char firmwareAssetStem[] = "inkmux-prime-t5-app";
+constexpr char firmwareAssetName[] = "inkmux-prime-t5-app.bin";
+#elif defined(CROSSINK_OTA_ASSET_STEM)
 // Forks that publish their own releases can name the app image their way.
 constexpr char firmwareAssetStem[] = CROSSINK_OTA_ASSET_STEM;
 constexpr char firmwareAssetName[] = CROSSINK_OTA_ASSET_STEM ".bin";

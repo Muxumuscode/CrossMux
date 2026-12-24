@@ -1,12 +1,12 @@
 ---
-title: LilyGo T5 S3 (CrossMux)
+title: LilyGo T5 S3 (InkMux)
 parent: Development
 nav_order: 20
 ---
 
-# LilyGo T5 S3 (CrossMux)
+# LilyGo T5 S3 (InkMux)
 
-CrossMux is CrossInk with a target for the **LilyGo T5-4.7 S3 Pro Lite**
+InkMux is CrossInk with a target for the **LilyGo T5-4.7 S3 Pro Lite**
 (ESP32-S3R8, 540x960 16-gray ED047TC1 panel, GT911 touch, PWM frontlight,
 PCF8563 RTC, BQ27220/BQ25896 battery). It is based on CrossInk
 `release/v2.0.0` (RC-3) and builds with `pio run -e lilygo`.
@@ -15,7 +15,7 @@ PCF8563 RTC, BQ27220/BQ25896 battery). It is based on CrossInk
 
 | Repo | Branch | What it holds |
 |---|---|---|
-| [Muxumuscode/CrossMux](https://github.com/Muxumuscode/CrossMux) (fork of uxjulia/CrossInk) | `main` | App: T5 build target, tall-screen theme sizing, Dashboard totals + shortcut dock, sleep wiring, dev serial commands |
+| [Muxumuscode/InkMux](https://github.com/Muxumuscode/InkMux) (fork of uxjulia/CrossInk) | `main` | App: T5 build target, tall-screen theme sizing, Dashboard totals + shortcut dock, sleep wiring, dev serial commands |
 | [Muxumuscode/freeink-sdk](https://github.com/Muxumuscode/freeink-sdk) (fork of Free-Ink/freeink-sdk) | `t5s3-hw-port` | SDK: T5 hardware fixes ported from the [Aurora fork](https://github.com/jetaudio/crosspoint-aurora) (deep-sleep power, frontlight PWM, GPIO2) |
 
 The `freeink-sdk` submodule points at the SDK fork, so a recursive clone gets
@@ -27,7 +27,7 @@ both.
 2. Clone with submodules, into a path **without spaces**:
 
    ```bash
-   git clone --recurse-submodules -b main https://github.com/Muxumuscode/CrossMux C:/dev/CrossMux
+   git clone --recurse-submodules -b main https://github.com/Muxumuscode/InkMux C:/dev/InkMux
    ```
 
 3. Install PlatformIO Core: `pip install --user platformio==6.1.19`.
@@ -62,6 +62,10 @@ both.
    C:\pio\penv\Scripts\pio.exe run -e lilygo -t upload --upload-port COM7 # flash
    C:\pio\penv\Scripts\pio.exe run -e default                             # X4 regression check
    ```
+
+   `-e lilygo-prime` builds InkMux Prime, the owner's personal build: the same firmware plus MiniMux
+   (`src/InkMuxBuild.h`). Flash it with `scripts\lilygo\flash_t5.ps1 -Env lilygo-prime`. Its update file is
+   `inkmux-prime-t5-app.bin`, the public build's `inkmux-t5-app.bin`, so neither updates itself to the other.
 
 **No USB Drive on the T5.** USB Drive needs pioarduino's prebuilt
 `arduino_tinyusb`, which only survives without a `custom_sdkconfig`. Without
@@ -133,7 +137,7 @@ does it for you.
   stuck-power-line retry wake (`src/main.cpp`, `lib/hal/HalPowerManager.cpp`).
 - **Windows build fix** in `scripts/git_branch.py` (pioarduino's include
   shortening wrapper ignores middleware patterns).
-- **CrossMux branding**: the boot logo (`src/images/Logo120.h`, an ink drop in
+- **InkMux branding**: the boot logo (`src/images/Logo120.h`, an ink drop in
   an open book, stored rotated like the panel framebuffer), the name under it
   with a "built on CrossInk" line, the default sleep screen name
   (`STR_CROSSINK`), and the web portal's logo, wordmark, titles, and footer.
@@ -141,20 +145,20 @@ does it for you.
 ## Releases and OTA updates
 
 The `lilygo` build checks
-`https://api.github.com/repos/Muxumuscode/CrossMux/releases/latest` and installs
+`https://api.github.com/repos/Muxumuscode/InkMux/releases/latest` and installs
 the release's `crossmux-t5-app.bin` when its tag is newer than the running
 version. GitHub's "latest" never returns pre-releases, so pre-releases are a safe
 way to share test builds; devices only update to full releases.
 
-Versions are the CrossInk base plus a CrossMux build number: `2.0.0.1`,
+Versions are the CrossInk base plus a InkMux build number: `2.0.0.1`,
 `2.0.0.2`, and so on (`[crossmux] version` in `platformio.ini`, read by
-`scripts/git_branch.py`). When CrossMux moves to a newer CrossInk base, restart
+`scripts/git_branch.py`). When InkMux moves to a newer CrossInk base, restart
 at `<base>.1`.
 
 To publish an update:
 
 1. Bump `[crossmux] version` in `platformio.ini` and commit.
-2. Build: `pio run -e lilygo`. The log prints `CrossMux build version: 2.0.0.N`.
+2. Build: `pio run -e lilygo`. The log prints `InkMux build version: 2.0.0.N`.
 3. Create a GitHub release tagged `v2.0.0.N` (the tag must match the version).
 4. Upload `.pio/build/lilygo/firmware.bin` as `crossmux-t5-app.bin` (the name
    OTA looks for), plus the full image as `crossmux-t5-full.bin` for USB
@@ -168,7 +172,7 @@ see an update as newer; flash a `2.0.0.1` or later build over USB once.
 
 A session that cannot push to `Muxumuscode/freeink-sdk` (a cloud session, for
 example) leaves its SDK changes as `.patch` files in `scripts/lilygo/sdk-patches/`.
-The CrossMux gitlink stays on the published SDK commit, so builds keep working.
+The InkMux gitlink stays on the published SDK commit, so builds keep working.
 To take them in:
 
 ```powershell
@@ -235,10 +239,10 @@ move a highlight across the dock. Reader menus still use the reader mapping.
 - **Crash reports** come from upstream: after a panic the next boot writes
   `/crash_report.txt` (version, firmware hash, panic reason, backtrace, recent
   logs) and opens the crash screen.
-- **Games from SD.** Copy CrossMux Games' `firmware.bin` to the card and pick it
+- **Games from SD.** Copy InkMux Games' `firmware.bin` to the card and pick it
   in Settings > System > SD Card Firmware Update. Images that carry
   `CROSSMUX-GAMES-IMAGE:1` (`firmware_flash::GAMES_IMAGE_TAG`) are written to the
-  `games` slot and CrossMux keeps running; anything else is a normal CrossMux
+  `games` slot and InkMux keeps running; anything else is a normal InkMux
   update. Needs the games partition table (one USB flash, see Parked).
 
 ## Ask MiniMux (MiniMux reading companion)
@@ -324,7 +328,7 @@ How it works:
 
 ## Parked
 
-- **CrossMux Games (built).** A separate Game Boy firmware
+- **InkMux Games (built).** A separate Game Boy firmware
   (`repos/CrossMuxGames`) in the `games` factory slot of `partitions_t5.csv`
   (0xC90000, 3.4 MB; it replaces `spiffs`, so the language/hyphenation cache
   lives on the SD card at `/.crosspoint/asset-cache.bin`). Home shows **Games**
@@ -334,5 +338,5 @@ How it works:
   `scripts\lilygo\flash_t5.ps1 -WithPartitions -Games <CrossMuxGames firmware.bin>`.
 - **CrossNext features.** [CrossNext](https://github.com/manuelx900/CrossNext)
   (MIT, CrossPoint 2.0.0 + CrossPlay, X4 Pro) is a source of ideas, not code to
-  merge. Candidates: Library Collections/Filter (port into CrossMux); its games
+  merge. Candidates: Library Collections/Filter (port into InkMux); its games
   could live in the Games slot instead of in the reader.

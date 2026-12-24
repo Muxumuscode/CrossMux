@@ -25,7 +25,7 @@ enum Row {
 #endif
   Firmware,
 #if FREEINK_DEVICE_LILYGO
-  GamesRow,  // CrossMux Games slot (util/GamesSlot.h)
+  GamesRow,  // InkMux Games slot (util/GamesSlot.h)
 #endif
   Build,
   FreeInkSdk,

@@ -59,7 +59,7 @@ def _get_app_partition_limit(partition_file, target_label=None):
             if partition_type != 'app' or (target_label and name != target_label):
                 continue
             # Only OTA slots hold this firmware. A factory slot holds a different
-            # app (the T5's CrossMux Games slot), so its size is not a limit here.
+            # app (the T5's InkMux Games slot), so its size is not a limit here.
             if not target_label and subtype == 'factory':
                 continue
 

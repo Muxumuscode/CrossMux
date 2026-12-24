@@ -73,7 +73,7 @@ void SdFirmwareUpdateActivity::onPickerResult(const ActivityResult& result) {
   requestUpdateAndWait();
 #if FREEINK_DEVICE_LILYGO
   gamesImage = firmware_flash::isGamesImage(firmwarePath.c_str());
-  if (gamesImage) LOG_INF("FW", "Selected image is CrossMux Games");
+  if (gamesImage) LOG_INF("FW", "Selected image is InkMux Games");
 #else
   gamesImage = false;
 #endif
@@ -232,7 +232,7 @@ void SdFirmwareUpdateActivity::performUpdate() {
   }
 
   if (gamesImage) {
-    // Games lives in its own slot; CrossMux keeps running. Home and About
+    // Games lives in its own slot; InkMux keeps running. Home and About
     // re-read the slot so the Games entry appears straight away.
     games_slot::refresh();
     RenderLock lock(*this);

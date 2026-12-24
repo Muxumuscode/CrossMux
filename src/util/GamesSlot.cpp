@@ -27,7 +27,7 @@ Status status() {
   if (cached < 0) {
     const esp_partition_t* games = gamesPartition();
     // Reads and checks the app descriptor's magic: an erased or partially
-    // written slot fails here, so CrossMux never offers to boot it.
+    // written slot fails here, so InkMux never offers to boot it.
     if (!games) {
       cached = static_cast<int>(Status::NoSlot);
       LOG_INF("GAMES", "No games slot in this partition table (needs a USB update)");
@@ -49,7 +49,7 @@ bool launch() {
   const esp_partition_t* running = esp_ota_get_running_partition();
   if (!available() || !games || !running) return false;
   if (running->subtype < ESP_PARTITION_SUBTYPE_APP_OTA_0 || running->subtype > ESP_PARTITION_SUBTYPE_APP_OTA_1) {
-    LOG_ERR("GAMES", "CrossMux is not running from an OTA slot");
+    LOG_ERR("GAMES", "InkMux is not running from an OTA slot");
     return false;
   }
 
@@ -74,7 +74,7 @@ bool launch() {
   // silentRestart() flushes settings and storage like any other restart.
   if (silentRestart()) return true;
 
-  // Restart refused (deep sleep in progress or a failed flush): boot CrossMux
+  // Restart refused (deep sleep in progress or a failed flush): boot InkMux
   // next time, not Games.
   esp_ota_set_boot_partition(running);
   return false;

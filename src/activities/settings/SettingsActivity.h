@@ -12,6 +12,7 @@
 
 #include "CrossPointSettings.h"
 #include "FilenameFontSystem.h"
+#include "InkMuxBuild.h"
 #include "activities/Activity.h"
 #include "components/MenuNavigationNote.h"
 #include "components/OptionPopup.h"
@@ -49,7 +50,7 @@ enum class SettingAction {
   About,
   BatteryInfo,
   PrepareBooksCharging,
-  MiniMuxForgetStory,  // CrossMux: Settings > MiniMux
+  MiniMuxForgetStory,  // InkMux: Settings > MiniMux
   MiniMuxStatus,
   SystemDevice,
   SystemAdvanced,
@@ -326,7 +327,7 @@ class SettingsActivity final : public Activity {
   StrId languageError = StrId::_COUNT;
   MenuNavigationNote menuNavigationNote;
 
-  static constexpr int categoryCount = 5;  // CrossMux: MiniMux after System
+  static constexpr int categoryCount = inkmux::kPrime ? 5 : 4;  // InkMux Prime: MiniMux after System
   static constexpr int systemCategoryIndex = 3;
   static const StrId categoryNames[categoryCount];
 

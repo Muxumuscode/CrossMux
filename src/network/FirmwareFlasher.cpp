@@ -316,7 +316,7 @@ Result flashValidatedFile(HalFile& file, const ValidatedImage& image, ProgressCb
 
 namespace {
 // Writes and reads back a validated image. selectForBoot is false for the
-// CrossMux Games slot, which must not become the boot partition.
+// InkMux Games slot, which must not become the boot partition.
 Result writeImageToPartition(HalFile& file, const ValidatedImage& image, const esp_partition_t* dest,
                              const bool selectForBoot, ProgressCb onProgress, void* ctx) {
   const size_t firmwareSize = file.fileSize();

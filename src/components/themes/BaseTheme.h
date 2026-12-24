@@ -359,7 +359,7 @@ class BaseTheme {
                                  bool foregroundBlack = true);
   static void drawBatteryLightningBolt(const GfxRenderer& renderer, int boltX, int boltY, bool foregroundBlack = false);
 
-  // CrossMux charging badge: the logo's ink drop with a lightning bolt cut
+  // InkMux charging badge: the logo's ink drop with a lightning bolt cut
   // through it, drawn beside the battery while external power is present.
   static constexpr int chargingDropHeight = StatusBarMetrics::batteryHeight + 8;
   static constexpr int chargingDropWidth = 2 * (chargingDropHeight * 7 / 20) + 1;
