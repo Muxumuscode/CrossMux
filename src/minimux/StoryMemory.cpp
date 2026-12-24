@@ -188,6 +188,14 @@ void appendEntry(std::string& out, const Entry& e) {
 
 std::string displayText(const Story& story) {
   std::string out = story.recap;
+  // the recap holds finished chapters; this chapter so far carries it up to where the owner stopped
+  if (story.hasCurrent()) {
+    if (!out.empty()) out += "\n\n";
+    out += AskMini::MARK_HEADING;
+    out += tr(STR_STORY_THIS_CHAPTER);
+    out += "\n";
+    out += story.currentSummary;
+  }
   const auto section = [&out](const char* heading, const std::vector<Entry>& entries) {
     if (entries.empty()) return;
     out += "\n\n";

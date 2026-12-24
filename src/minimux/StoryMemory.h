@@ -58,7 +58,7 @@ struct Story {
 bool load(const std::string& bookId, Story& out);  // false when there is no file for the book
 bool save(const Story& story);
 
-// Story so far: the recap, then the people and the places and things.
+// Story so far: the recap, this chapter so far, then the people and the places and things.
 std::string displayText(const Story& story);
 // Previously and "What's going on?": the recap, this chapter so far, and where you left off. Short on purpose.
 std::string previouslyText(const Story& story);

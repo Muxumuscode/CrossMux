@@ -951,9 +951,14 @@ void AskMiniActivity::render(RenderLock&&) {
     renderer.drawText(UI_10_FONT_ID, textX, infoY, info.c_str());
   }
   {
+    // the face at the right end of the row, clear of the button however long its label is (Update now, Continue
+    // Reading at a large UI scale); left out when there is no room beside it
     const int faceSize = more.height;
-    drawMiniMuxFace(renderer, safe.x + (safe.width - faceSize) / 2, more.y, faceSize,
-                    state == State::Failed ? MiniMuxMood::Error : MiniMuxMood::Answer);
+    const int faceX = safe.x + safe.width - metrics.contentSidePadding - faceSize;
+    if (faceX >= more.x + more.width + metrics.contentSidePadding) {
+      drawMiniMuxFace(renderer, faceX, more.y, faceSize,
+                      state == State::Failed ? MiniMuxMood::Error : MiniMuxMood::Answer);
+    }
   }
   if (mappedInput.hasTouch()) {
     renderer.drawRect(more.x, more.y, more.width, more.height, true);
