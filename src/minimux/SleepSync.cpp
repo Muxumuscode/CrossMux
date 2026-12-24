@@ -11,6 +11,7 @@
 #include <esp_attr.h>
 
 #include <algorithm>
+#include <utility>
 #include <vector>
 
 #include "WifiCredentialStore.h"
@@ -100,23 +101,29 @@ void markChanged(const std::string& path) {
   if (!saveChanged(paths)) LOG_ERR("LIB", "Could not note a changed book for MiniMux");
 }
 
-void run(const std::string& currentBookPath) {
+static bool keptWifi = false;  // set when run() left its own connection up
+
+bool takeKeptWifi() { return std::exchange(keptWifi, false); }
+
+RunResult run(const std::string& currentBookPath, const bool keepWifiForNextSync) {
+  RunResult result;
+  keptWifi = false;
   const uint32_t t0 = millis();
   AskMini::Config config;
-  if (!Storage.exists(AskMini::CONFIG_PATH) || !AskMini::loadConfig(config) || !config.sleepSync) return;
+  if (!Storage.exists(AskMini::CONFIG_PATH) || !AskMini::loadConfig(config) || !config.sleepSync) return result;
 
   std::vector<std::string> paths = loadChanged();
   if (isBook(currentBookPath) && std::find(paths.begin(), paths.end(), currentBookPath) == paths.end()) {
     paths.push_back(currentBookPath);
   }
-  if (paths.empty()) return;
+  if (paths.empty()) return result;
 
   const int64_t now = trustedtime::trustedNow();
   if (powerManager.getBatteryPercentage() < MIN_BATTERY ||
       (now > 0 && lastSyncAt > 0 && now >= lastSyncAt && now - lastSyncAt < MIN_INTERVAL_S)) {
     saveChanged(paths);  // sent at a later sleep
     LOG_INF("LIB", "Sleep sync later: %u books waiting", static_cast<unsigned>(paths.size()));
-    return;
+    return result;
   }
   if (paths.size() > MAX_CHANGED) paths.erase(paths.begin(), paths.end() - MAX_CHANGED);
 
@@ -125,7 +132,7 @@ void run(const std::string& currentBookPath) {
     // Not in the library index (no index yet, or the books are gone): the full sync handles them.
     sync.finish();
     saveChanged({});
-    return;
+    return result;
   }
   while (sync.walk(MAX_CHANGED)) {
   }
@@ -133,12 +140,14 @@ void run(const std::string& currentBookPath) {
     sync.finish();
     saveChanged({});
     LOG_INF("LIB", "Sleep sync: nothing new (%u ms)", static_cast<unsigned>(millis() - t0));
-    return;
+    return result;
   }
 
   const bool wasConnected = WiFi.status() == WL_CONNECTED;
+  result.joinAttempted = !wasConnected;
   int status = 0;
-  if (joinWifi()) {
+  const bool joined = joinWifi();
+  if (joined) {
     status = post(config, sync.takeBatch());
     if (status == 200) sync.sent();
   }
@@ -150,11 +159,14 @@ void run(const std::string& currentBookPath) {
   } else {
     saveChanged(paths);
   }
-  if (!wasConnected) {
+  if (!wasConnected && joined && keepWifiForNextSync) {
+    keptWifi = result.keptWifi = true;  // Sync on Sleep reuses it; main.cpp turns it off
+  } else if (!wasConnected) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
   }
   LOG_INF("LIB", "Sleep sync: %u books, %s, HTTP %d, %u ms", books, wasConnected ? "plugin Wi-Fi" : "own Wi-Fi", status,
           static_cast<unsigned>(millis() - t0));
+  return result;
 }
 }  // namespace minimux::SleepSync

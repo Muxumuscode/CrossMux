@@ -143,6 +143,7 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "components/icons/tablerFilledIcons.h"
 #include "fontIds.h"
 #include "minimux/AskMini.h"
+#include "minimux/SleepSync.h"
 #include "network/UsbSerialFileTransfer.h"
 #ifndef SIMULATOR
 #include "WifiCredentialStore.h"
@@ -1536,6 +1537,11 @@ static void sleepWithChargingPreparation(SleepRequest request) {
   // Reader teardown and all sleep rendering are done. Sync does not touch the
   // framebuffer or hold RenderLock, and still has access to mounted storage.
   if (sleepSync && !usbWakeRequested) runSleepSync(*sleepSync);
+  // The MiniMux sleep sync may have left its connection up for Sync on Sleep.
+  if (minimux::SleepSync::takeKeptWifi()) {
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+  }
 #endif
 
   // Last chance to sample: startDeepSleep() cuts the SD rail on X3, so nothing

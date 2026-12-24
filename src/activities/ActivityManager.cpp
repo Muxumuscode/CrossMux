@@ -1310,7 +1310,10 @@ bool ActivityManager::goToSleep(SleepRequest request, ChargingBookPreparation* r
   if (deliverAfterScreen) pluginJoinAttempted = pluginevents::deliverSleepEvents();
   if (syncBook) syncBook->pluginJoinAttempted = pluginJoinAttempted;
   // After the plugins, so it can use the Wi-Fi they opened; the reader has saved and the sleep screen is up.
-  minimux::SleepSync::run(sleepBookPath);
+  // Sync on Sleep (main.cpp) runs next: hand it this connection, and don't let it repeat a join that failed.
+  const bool syncOnSleepNext = syncBook && !syncBook->path.empty();
+  const auto miniMux = minimux::SleepSync::run(sleepBookPath, syncOnSleepNext);
+  if (syncBook && miniMux.joinAttempted && !miniMux.keptWifi) syncBook->pluginJoinAttempted = true;
   return sleepScreen && sleepScreen->hasMonochromeFrame();
 }
 
