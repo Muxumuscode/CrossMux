@@ -146,24 +146,34 @@ does it for you.
 
 The `lilygo` build checks
 `https://api.github.com/repos/Muxumuscode/InkMux/releases/latest` and installs
-the release's `crossmux-t5-app.bin` when its tag is newer than the running
-version. GitHub's "latest" never returns pre-releases, so pre-releases are a safe
+the release's `inkmux-t5-app.bin` (`inkmux-prime-t5-app.bin` for `lilygo-prime`)
+when its tag is newer than the running version. GitHub's "latest" never returns pre-releases, so pre-releases are a safe
 way to share test builds; devices only update to full releases.
 
-Versions are the CrossInk base plus a InkMux build number: `2.0.0.1`,
-`2.0.0.2`, and so on (`[crossmux] version` in `platformio.ini`, read by
+Versions are the CrossInk base plus an InkMux build number: `2.1.0.1`,
+`2.1.0.2`, and so on (`[inkmux] version` in `platformio.ini`, read by
 `scripts/git_branch.py`). When InkMux moves to a newer CrossInk base, restart
 at `<base>.1`.
 
 To publish an update:
 
-1. Bump `[crossmux] version` in `platformio.ini` and commit.
-2. Build: `pio run -e lilygo`. The log prints `InkMux build version: 2.0.0.N`.
-3. Create a GitHub release tagged `v2.0.0.N` (the tag must match the version).
-4. Upload `.pio/build/lilygo/firmware.bin` as `crossmux-t5-app.bin` (the name
-   OTA looks for), plus the full image as `crossmux-t5-full.bin` for USB
-   installs.
+1. Bump `[inkmux] version` in `platformio.ini` and commit.
+2. Build both: `pio run -e lilygo` and `pio run -e lilygo-prime`. Each log prints
+   `InkMux build version: 2.1.0.N`.
+3. Create a GitHub release tagged `v2.1.0.N` (the tag must match the version),
+   targeting the full commit hash.
+4. Upload each build's `firmware.bin` as `inkmux-t5-app.bin` and
+   `inkmux-prime-t5-app.bin` (the names OTA looks for), plus a full image of each,
+   `inkmux-t5-full.bin` and `inkmux-prime-t5-full.bin`, for USB installs. A full
+   image is `esptool --chip esp32s3 merge-bin -o <out> 0x0 bootloader.bin
+   0x8000 partitions.bin 0xe000 <otadata> 0x10000 firmware.bin`, with the
+   otadata from `scripts/lilygo/make_otadata.py 0 <otadata>`: blank otadata
+   would boot the Games slot instead of the reader.
 5. Publish it as a full release. Leave "Set as a pre-release" unticked.
+
+T5s on CrossMux 2.0.0.7 or earlier look for `crossmux-t5-app.bin` at the old
+repository name, and the update client does not follow GitHub's rename
+redirect, so they need one USB install of 2.1.0.1 or later.
 
 Devices running a build from before this change call themselves `dev` and never
 see an update as newer; flash a `2.0.0.1` or later build over USB once.

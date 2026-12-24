@@ -191,8 +191,8 @@ Drive mode on the T5 (it cost 44 KB of internal RAM and long chapters failed).
 - 2026-12-24: CrossMux renamed InkMux (GitHub `Muxumuscode/InkMux`; the old name clashed with `0x1abin/crossmux`). Two
   builds from one repo: InkMux (`env:lilygo`, public) and InkMux Prime (`env:lilygo-prime`, the owner's, with MiniMux).
   Kept on purpose: the `/.crossmux/` SD folder, the NVS key `crossmux`, the `crossmux-t5` device id, the
-  `CROSSMUX-GAMES-IMAGE:1` tag and the Games repo's name (`Muxumuscode/CrossMuxGames`). Book ratings are reached only
-  through Ask MiniMux today, so the public build has no way to rate a book yet: give *Rate this book* its own row.
+  `CROSSMUX-GAMES-IMAGE:1` tag and the Games repo's name (`Muxumuscode/CrossMuxGames`). Both builds can still rate
+  books (end of a book, and Library > long-press > *Rate this book*). First release under the new name: v2.1.0.1.
 
 - 2026-12-24, story so far (`feat/story-so-far`, brain Maxmetrics-Daahboard#59): at sleep the T5 sends the current EPUB's
   finished chapters and the chapter being read; MiniMux keeps a spoiler-safe recap, people, places and things, and "this
