@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -24,6 +25,10 @@ constexpr int CATCH_UP = 3;
 constexpr size_t MAX_CHAPTER_BYTES = 40000;
 constexpr uint32_t CURRENT_STEP_BYTES = 1500;  // about a page and a half
 constexpr size_t LEFT_OFF_BYTES = 360;
+// Catching up: chapters per request, and the most chapter text one catch-up sends (the brain reads it in one call).
+constexpr size_t CATCH_UP_BATCH = 3;
+constexpr size_t CATCH_UP_BUDGET_BYTES = 800000;
+constexpr size_t MIN_CATCH_UP_CHAPTER_BYTES = 8000;
 
 struct Entry {
   std::string name, note;
@@ -73,6 +78,35 @@ std::string tailFrom(const std::string& text, size_t maxBytes);
 // `chapters` / `current`: Settings > MiniMux > Story Memory / This Chapter So Far.
 bool buildRequest(const std::string& bookPath, bool spanish, bool chapters, bool current, std::string& body,
                   std::string& bookId);
+// Catching up (Sync Now, "Catch up this book"; 2026-12-24): every chapter before the saved position that the brain
+// does not have yet, from the first one, CATCH_UP_BATCH per request marked "hold" (kept, not read yet), then one
+// "catch_up" request with this chapter so far. The brain reads all the held chapters in one call and replies with
+// the story, so it is there at once instead of after many sleeps. Runs on the network boot (AskMiniActivity).
+class CatchUp {
+ public:
+  CatchUp();
+  ~CatchUp();
+  // False when `bookPath` is not an EPUB opened before (no caches) or has no saved position.
+  bool begin(const std::string& bookPath, bool spanish);
+  int total() const;  // chapters to send
+  int sent() const;   // chapters sent so far
+  // The next POST /story body of held chapters; false once every chapter has gone.
+  bool nextBatch(std::string& body);
+  void batchSent();  // after the brain took the batch
+  // The last POST /story body: read everything now, plus this chapter so far.
+  void finishBody(std::string& body);
+  const std::string& bookId() const { return id; }
+  const std::string& title() const { return bookTitle; }
+
+ private:
+  struct State;
+  std::unique_ptr<State> state;
+  std::string id, bookTitle;
+  bool spanish = false;
+  int from = 0, at = 0, next = 0, batchEnd = 0;
+  size_t chapterBytes = MAX_CHAPTER_BYTES;
+};
+
 // Stores the "story" object of a POST /story reply. False when it is not one.
 bool applyReply(const std::string& bookId, const std::string& replyJson);
 

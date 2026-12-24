@@ -4549,7 +4549,13 @@ void EpubReaderActivity::openAskMini() {
   static constexpr uint8_t RATE_ROW = 5;
   std::vector<std::string> options;
   options.reserve(6);
-  options.emplace_back(tr(STR_STORY_SO_FAR));
+  {
+    // A book MiniMux has not read yet offers to catch up instead (minimux/StoryMemory.h CatchUp).
+    minimux::StoryMemory::Story story;
+    minimux::StoryMemory::load(BookRatings::bookId(epub->getTitle()), story);
+    const bool known = story.hasRecap() || story.hasCurrent();
+    options.emplace_back(known || !SETTINGS.minimuxStory ? tr(STR_STORY_SO_FAR) : tr(STR_STORY_CATCH_UP));
+  }
   options.emplace_back(tr(STR_ASK_MINI_GOING_ON));
   options.emplace_back(tr(STR_ASK_MINI_EXPLAIN));
   options.emplace_back(tr(STR_ASK_MINI_CHARACTERS));
@@ -4626,6 +4632,7 @@ bool EpubReaderActivity::openStory(const StoryView view) {
   std::string title = epub->getTitle();
   std::string text, footer = throughLine(story), online;
   uint8_t preset = 0;
+  bool syncButton = false;  // the button catches the story up now (Sync Now for this book)
   switch (view) {
     case StoryView::StorySoFar:
       title = std::string(tr(STR_STORY_SO_FAR)) + ": " + title;
@@ -4633,8 +4640,18 @@ bool EpubReaderActivity::openStory(const StoryView view) {
         text = displayText(story);
       } else if (story.hasCurrent()) {
         text = previouslyText(story);
+      } else if (!SETTINGS.minimuxStory) {
+        text = tr(STR_STORY_EMPTY);
+      } else if (story.have >= 0) {
+        text = tr(STR_STORY_WAITING);
       } else {
-        text = story.have >= 0 ? tr(STR_STORY_WAITING) : tr(STR_STORY_EMPTY);
+        char line[400];
+        snprintf(line, sizeof(line), tr(STR_STORY_NOT_READ), std::max(1, currentSpineIndex));
+        text = line;
+      }
+      if (SETTINGS.minimuxStory) {
+        syncButton = true;
+        online = story.hasRecap() || story.hasCurrent() ? tr(STR_STORY_UPDATE_NOW) : tr(STR_STORY_CATCH_UP_NOW);
       }
       break;
     case StoryView::Previously:
@@ -4665,7 +4682,11 @@ bool EpubReaderActivity::openStory(const StoryView view) {
     requestUpdate();
     return true;
   }
-  startActivityForResult(std::move(screen), [this, preset](const ActivityResult& result) {
+  startActivityForResult(std::move(screen), [this, preset, syncButton](const ActivityResult& result) {
+    if (syncButton && !result.isCancelled && std::holds_alternative<MenuResult>(result.data)) {
+      startStorySync();
+      return;
+    }
     if (preset != 0 && !result.isCancelled && std::holds_alternative<MenuResult>(result.data)) {
       const char* label = preset == static_cast<uint8_t>(minimux::Preset::GoingOn) ? tr(STR_ASK_MINI_GOING_ON)
                                                                                    : tr(STR_ASK_MINI_CHARACTERS);
@@ -4685,6 +4706,28 @@ void EpubReaderActivity::openRateBook() {
     return;
   }
   startActivityForResult(std::move(rate), [this](const ActivityResult&) { requestUpdate(); });
+}
+
+// Sync Now for this book: the network boot sends the library and catches up the story to here, then shows it.
+void EpubReaderActivity::startStorySync() {
+  if (!epub) return;
+  if (!AskMini::saveLook(AskMini::currentLook())) LOG_ERR("ASK", "Could not keep the book look");
+  if (!AskMini::saveSyncRequest(epub->getPath(), tr(STR_MINIMUX_SYNC_NOW)) || !saveProgressBeforeRestart()) {
+    drawToast(renderer, tr(STR_ASK_MINI_SAVE_FAILED));
+    delay(1800);
+    requestUpdate();
+    return;
+  }
+  auto handoff =
+      makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInput, AskMiniActivity::Mode::Handoff, AskMini::FROM_READER);
+  if (!handoff) {
+    drawToast(renderer, tr(STR_MEMORY_ERROR));
+    delay(1200);
+    requestUpdate();
+    return;
+  }
+  pauseReadingPaceTimer("ask_mini");
+  activityManager.replaceActivity(std::move(handoff));
 }
 
 void EpubReaderActivity::sendAskMini(const uint8_t preset, const std::string& typed, const std::string& label) {

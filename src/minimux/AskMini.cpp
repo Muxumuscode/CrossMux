@@ -150,6 +150,22 @@ bool saveRequestBody(const std::string& body, const std::string& label) {
   return writeText(REQUEST_PATH, body) && writeText(LABEL_PATH, label);
 }
 
+bool saveSyncRequest(const std::string& bookPath, const std::string& label) {
+  JsonDocument doc;
+  doc["sync"]["book"] = bookPath;
+  std::string body;
+  serializeJson(doc, body);
+  return saveRequestBody(body, label);
+}
+
+bool isSyncRequest(const std::string& body, std::string& bookPath) {
+  if (body.rfind("{\"sync\"", 0) != 0) return false;
+  JsonDocument doc;
+  if (deserializeJson(doc, body) != DeserializationError::Ok || doc["sync"].isNull()) return false;
+  bookPath = doc["sync"]["book"] | "";
+  return true;
+}
+
 bool loadRequest(std::string& body, std::string& label) {
   body.clear();
   label.clear();

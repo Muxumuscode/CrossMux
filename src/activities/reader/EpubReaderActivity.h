@@ -626,6 +626,7 @@ class EpubReaderActivity final : public Activity {
   enum class StoryView : uint8_t { StorySoFar, Previously, GoingOn, Characters };
   // False when there is nothing offline for `view` (the picker then asks online).
   bool openStory(StoryView view);
+  void startStorySync();
   bool previouslyPending = false;  // show the Previously page once the first page is up
   // On close: the last lines read, for the Previously page (offline).
   void noteStoryLeftOff();

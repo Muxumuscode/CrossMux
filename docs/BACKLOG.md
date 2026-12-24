@@ -9,9 +9,10 @@ The MiniMux brain is the owner's private service; its own backlog lives with it.
 
 ## 1. Next up
 
-1. **Try the story so far on the T5** (built on `feat/story-so-far`): finish a chapter, sleep with Wi-Fi in reach, then
-   check *Story so far*, the offline *What's going on?* and *Who are these characters?*, and the Previously page
-   (Settings > MiniMux > Previously Page), and the rest of the Settings > MiniMux tab. Watch the "story" rows in the Link app's Costs screen for the real cost.
+1. **Try the story so far on the T5** (InkMux Prime): in a book MiniMux has not read, open Ask MiniMux, pick *Catch up
+   this book* and *Catch up now* (`feat/catch-up`, brain Maxmetrics-Daahboard#65). Then check *Story so far*, the
+   offline *What's going on?* and *Who are these characters?*, the Previously page (Settings > MiniMux > Previously
+   Page), *Sync Now* (Settings > MiniMux, and Home's Ask MiniMux menu) and the rest of the Settings > MiniMux tab. Watch the "story" rows in the Link app's Costs screen for the real cost.
 2. **Try on the T5 what is built but not seen** (merged in InkMux#4): hearts on rated Library rows, *Mark as Finished*
    asking where the book was read, and Library plus Browse Files both in the Dashboard dock.
 3. **Small follow-ups to the ratings work** (not built) [checked]:

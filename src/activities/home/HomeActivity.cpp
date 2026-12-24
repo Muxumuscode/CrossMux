@@ -2673,10 +2673,11 @@ void HomeActivity::onAskMiniOpen() {
     return;
   }
   std::vector<std::string> options;
-  options.reserve(3);
+  options.reserve(4);
   options.emplace_back(tr(STR_ASK_MINI_TYPE));
   options.emplace_back(tr(STR_ASK_MINI_READ_NEXT));
   options.emplace_back(tr(STR_ASK_MINI_LAST_ANSWER));
+  options.emplace_back(tr(STR_MINIMUX_SYNC_NOW));
   auto picker = makeUniqueNoThrow<OptionSelectionActivity>(renderer, mappedInput, "AskMini", StrId::STR_ASK_MINI,
                                                            std::move(options), 0, false, mappedInput.hasTouch());
   if (!picker) {
@@ -2695,6 +2696,24 @@ void HomeActivity::onAskMiniOpen() {
       question.text = tr(STR_ASK_MINI_READ_NEXT_QUESTION);
       AskMini::clearLook();
       if (!AskMini::saveRequest(question, nullptr, tr(STR_ASK_MINI_READ_NEXT))) {
+        BookActions::drawToast(renderer, tr(STR_ASK_MINI_SAVE_FAILED));
+        delay(1800);
+        requestUpdate();
+        return;
+      }
+      auto handoff =
+          makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInput, AskMiniActivity::Mode::Handoff, AskMini::FROM_HOME);
+      if (handoff) {
+        activityManager.replaceActivity(std::move(handoff));
+      } else {
+        requestUpdate();
+      }
+      return;
+    }
+    if (choice->index == 3) {
+      // Sync Now: the library, then the story of the book last opened, caught up to where it was left.
+      AskMini::clearLook();
+      if (!AskMini::saveSyncRequest(APP_STATE.openEpubPath, tr(STR_MINIMUX_SYNC_NOW))) {
         BookActions::drawToast(renderer, tr(STR_ASK_MINI_SAVE_FAILED));
         delay(1800);
         requestUpdate();

@@ -28,4 +28,6 @@ RunResult run(const std::string& currentBookPath, bool keepWifiForNextSync = fal
 bool takeKeptWifi();
 // When the last sleep sync reached MiniMux (epoch seconds; 0: not since the last restart). For MiniMux Status.
 int64_t lastSyncTime();
+// Sync Now reached MiniMux at `epochSeconds` (shown in MiniMux Status; the next sleep sync waits its 15 minutes).
+void noteSynced(int64_t epochSeconds);
 }  // namespace minimux::SleepSync

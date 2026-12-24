@@ -120,6 +120,10 @@ bool takeKeptWifi() { return std::exchange(keptWifi, false); }
 
 int64_t lastSyncTime() { return lastSyncAt; }
 
+void noteSynced(const int64_t epochSeconds) {
+  if (epochSeconds > 0) lastSyncAt = epochSeconds;
+}
+
 RunResult run(const std::string& currentBookPath, const bool keepWifiForNextSync) {
   RunResult result;
   keptWifi = false;
