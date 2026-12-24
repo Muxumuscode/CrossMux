@@ -4,8 +4,8 @@
 
 constexpr int ESP_OK = 0;
 constexpr unsigned ESP_PARTITION_TYPE_APP = 0, ESP_PARTITION_TYPE_DATA = 1;
-constexpr unsigned ESP_PARTITION_SUBTYPE_DATA_OTA = 0, ESP_PARTITION_SUBTYPE_APP_OTA_0 = 16,
-                   ESP_PARTITION_SUBTYPE_APP_OTA_1 = 17;
+constexpr unsigned ESP_PARTITION_SUBTYPE_DATA_OTA = 0, ESP_PARTITION_SUBTYPE_APP_FACTORY = 0,
+                   ESP_PARTITION_SUBTYPE_APP_OTA_0 = 16, ESP_PARTITION_SUBTYPE_APP_OTA_1 = 17;
 struct esp_partition_t {
   unsigned type, subtype, address, size;
   const char* label;

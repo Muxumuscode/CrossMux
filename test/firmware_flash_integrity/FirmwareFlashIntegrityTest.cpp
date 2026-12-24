@@ -264,6 +264,7 @@ int esp_ota_get_state_partition(const esp_partition_t* p, esp_ota_img_states_t* 
   return stateResult;
 }
 uint8_t esp_ota_get_app_partition_count() { return count; }
+int esp_ota_get_partition_description(const esp_partition_t*, esp_app_desc_t*) { return -1; }
 const esp_partition_t* esp_partition_find_first(unsigned type, unsigned subtype, const char*) {
   if (type == 0) return subtype == 16 ? &a : (subtype == 17 && count != 1 ? &b : nullptr);
   return type == 1 && subtype == 0 && !missingMetadata ? &metadata : nullptr;

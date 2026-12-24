@@ -1135,9 +1135,8 @@ void DashboardTheme::drawRecentBookCover(GfxRenderer& renderer, Rect rect, const
   if (FsHelpers::hasEpubExtension(bookPath)) estimatedWpm = stats ? stats->readingSpeed.wordsPerMinute() : 0;
   drawDashboardStats(renderer, layout.stats, stats, progressPercent, showBookStatsForPath(bookPath), true,
                      estimatedWpm);
-  const PaceReadout pace = SETTINGS.shouldTrackReadingStats() && showBookStatsForPath(bookPath)
-                               ? recentPaceReadout(stats)
-                               : PaceReadout{};
+  const PaceReadout pace =
+      SETTINGS.shouldTrackReadingStats() && showBookStatsForPath(bookPath) ? recentPaceReadout(stats) : PaceReadout{};
   const int textBottomY = drawBookText(renderer, layout.text, recentBooks[0], currentChapterTitle, true, &pace);
   if (SETTINGS.shouldTrackReadingStats()) {
     drawTallScreenExtras(renderer, layout.text, textBottomY, globalStats, true);
