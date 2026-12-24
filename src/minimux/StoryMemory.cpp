@@ -1,0 +1,562 @@
+#include "StoryMemory.h"
+
+#include <ArduinoJson.h>
+#include <Epub.h>
+#include <FsHelpers.h>
+#include <HalStorage.h>
+#include <I18n.h>
+#include <Logging.h>
+#include <TrustedTime.h>
+#include <strings.h>
+
+#include <algorithm>
+#include <cstring>
+
+#include "CrossPointSettings.h"
+#include "activities/reader/EpubReaderUtils.h"
+#include "minimux/BookRatings.h"
+
+namespace minimux::StoryMemory {
+namespace {
+constexpr size_t FILE_CAP = 24 * 1024;
+constexpr size_t MAX_CURRENT_SCAN = 160000;  // text bytes read to find the position in a long chapter
+constexpr uint32_t MIN_CURRENT_BYTES = 600;  // less than this into a chapter: "at the start of" instead
+
+int64_t previouslyAfterSeconds() {
+  switch (SETTINGS.storyPreviously) {
+    case CrossPointSettings::PREVIOUSLY_1H:
+      return 3600;
+    case CrossPointSettings::PREVIOUSLY_3H:
+      return 3 * 3600;
+    case CrossPointSettings::PREVIOUSLY_8H:
+      return 8 * 3600;
+    case CrossPointSettings::PREVIOUSLY_1D:
+      return 24 * 3600;
+    case CrossPointSettings::PREVIOUSLY_1W:
+      return 7 * 24 * 3600;
+    default:
+      return 0;  // off
+  }
+}
+
+std::string pathFor(const std::string& id) { return std::string(STORY_DIR) + "/" + id + ".json"; }
+
+void readEntries(JsonVariantConst list, std::vector<Entry>& out) {
+  out.clear();
+  if (!list.is<JsonArrayConst>()) return;
+  for (JsonObjectConst e : list.as<JsonArrayConst>()) {
+    Entry entry{e["name"] | "", e["note"] | ""};
+    if (!entry.name.empty()) out.push_back(std::move(entry));
+  }
+}
+
+void writeEntries(JsonArray list, const std::vector<Entry>& entries) {
+  for (const auto& e : entries) {
+    JsonObject o = list.add<JsonObject>();
+    o["name"] = e.name;
+    o["note"] = e.note;
+  }
+}
+
+// Fills the memory fields from a brain "story" object (the same names the file uses).
+void readMemory(JsonObjectConst o, Story& s) {
+  s.title = o["title"] | s.title.c_str();
+  s.uptoTitle = o["upto_title"] | "";
+  s.recap = o["recap"] | "";
+  s.upto = o["upto"] | -1;
+  s.have = o["have"] | -1;
+  readEntries(o["people"], s.people);
+  readEntries(o["terms"], s.terms);
+  JsonObjectConst current = o["current"];
+  if (!current.isNull()) {
+    s.currentSpine = current["spine"] | -1;
+    s.currentOffset = current["offset"] | 0u;
+    s.currentTitle = current["title"] | "";
+    s.currentSummary = current["summary"] | "";
+  }
+}
+
+std::string chapterTitle(const Epub& epub, const int spine) {
+  const int toc = epub.getTocIndexForSpineIndex(spine);
+  return toc >= 0 ? epub.getTocItem(toc).title : std::string();
+}
+
+void appendUtf8(std::string& out, uint32_t cp) {
+  if (cp == 0 || cp > 0x10FFFF) return;
+  if (cp < 0x80) {
+    out += static_cast<char>(cp);
+  } else if (cp < 0x800) {
+    out += static_cast<char>(0xC0 | (cp >> 6));
+    out += static_cast<char>(0x80 | (cp & 0x3F));
+  } else if (cp < 0x10000) {
+    out += static_cast<char>(0xE0 | (cp >> 12));
+    out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+    out += static_cast<char>(0x80 | (cp & 0x3F));
+  } else {
+    out += static_cast<char>(0xF0 | (cp >> 18));
+    out += static_cast<char>(0x80 | ((cp >> 12) & 0x3F));
+    out += static_cast<char>(0x80 | ((cp >> 6) & 0x3F));
+    out += static_cast<char>(0x80 | (cp & 0x3F));
+  }
+}
+
+// Tag names whose end starts a new paragraph.
+bool isBlockTag(const char* name, size_t len) {
+  static constexpr const char* BLOCKS[] = {"p",  "div", "br", "h1",      "h2",         "h3", "h4", "h5", "h6",
+                                           "li", "tr",  "hr", "section", "blockquote", "dd", "dt", "pre"};
+  for (const char* b : BLOCKS) {
+    if (std::strlen(b) == len && strncasecmp(name, b, len) == 0) return true;
+  }
+  return false;
+}
+
+// First `needle` in `hay[0, size)`, or nullptr (newlib's memmem is a GNU extension).
+const char* findSeq(const char* hay, size_t size, const char* needle, size_t n) {
+  if (n == 0 || size < n) return nullptr;
+  for (size_t i = 0; i + n <= size; ++i) {
+    if (hay[i] == needle[0] && std::memcmp(hay + i, needle, n) == 0) return hay + i;
+  }
+  return nullptr;
+}
+
+bool tagIs(const char* name, size_t len, const char* want) {
+  return std::strlen(want) == len && strncasecmp(name, want, len) == 0;
+}
+}  // namespace
+
+bool load(const std::string& bookId, Story& out) {
+  out = Story{};
+  out.id = bookId;
+  const std::string path = pathFor(bookId);
+  std::string raw;
+  if (!Storage.exists(path.c_str()) || !Storage.readFileToString("STORY", path.c_str(), FILE_CAP, raw)) return false;
+  JsonDocument doc;
+  if (deserializeJson(doc, raw) != DeserializationError::Ok || !doc.is<JsonObject>()) return false;
+  readMemory(doc.as<JsonObjectConst>(), out);
+  out.readAt = doc["read_at"] | static_cast<int64_t>(0);
+  out.leftOffSpine = doc["left_off_spine"] | -1;
+  out.leftOffChapter = doc["left_off_chapter"] | "";
+  out.leftOff = doc["left_off"] | "";
+  return true;
+}
+
+bool save(const Story& story) {
+  if (story.id.empty()) return false;
+  if (!Storage.exists(STORY_DIR) && !Storage.mkdir(STORY_DIR, true)) return false;
+  JsonDocument doc;
+  doc["id"] = story.id;
+  doc["title"] = story.title;
+  doc["upto"] = story.upto;
+  doc["have"] = story.have;
+  doc["upto_title"] = story.uptoTitle;
+  doc["recap"] = story.recap;
+  writeEntries(doc["people"].to<JsonArray>(), story.people);
+  writeEntries(doc["terms"].to<JsonArray>(), story.terms);
+  if (story.currentSpine >= 0) {
+    JsonObject current = doc["current"].to<JsonObject>();
+    current["spine"] = story.currentSpine;
+    current["offset"] = story.currentOffset;
+    current["title"] = story.currentTitle;
+    current["summary"] = story.currentSummary;
+  }
+  doc["read_at"] = story.readAt;
+  doc["left_off_spine"] = story.leftOffSpine;
+  doc["left_off_chapter"] = story.leftOffChapter;
+  doc["left_off"] = story.leftOff;
+  std::string raw;
+  serializeJson(doc, raw);
+  const std::string path = pathFor(story.id);
+  HalFile file;
+  if (!Storage.openFileForWrite("STORY", path.c_str(), file)) return false;
+  const bool ok = file.write(reinterpret_cast<const uint8_t*>(raw.data()), raw.size()) == raw.size();
+  return file.close() && ok;
+}
+
+std::string displayText(const Story& story) {
+  std::string out = story.recap;
+  const auto section = [&out](const char* heading, const std::vector<Entry>& entries) {
+    if (entries.empty()) return;
+    out += "\n\n";
+    out += heading;
+    for (const auto& e : entries) {
+      out += "\n";
+      out += e.name;
+      if (!e.note.empty()) out += ": " + e.note;
+    }
+  };
+  section(tr(STR_STORY_PEOPLE), story.people);
+  section(tr(STR_STORY_TERMS), story.terms);
+  return out;
+}
+
+std::string previouslyText(const Story& story) {
+  std::string out = story.recap;
+  const auto part = [&out](const char* heading, const std::string& body) {
+    if (body.empty()) return;
+    if (!out.empty()) out += "\n\n";
+    out += heading;
+    out += "\n";
+    out += body;
+  };
+  if (story.hasCurrent()) part(tr(STR_STORY_THIS_CHAPTER), story.currentSummary);
+  if (!story.leftOff.empty()) {
+    part(tr(STR_STORY_LEFT_OFF), "\xE2\x80\xA6" + story.leftOff);
+  } else if (!story.leftOffChapter.empty()) {
+    char line[200];
+    snprintf(line, sizeof(line), tr(STR_STORY_CHAPTER_START), story.leftOffChapter.c_str());
+    part(tr(STR_STORY_LEFT_OFF), line);
+  }
+  return out;
+}
+
+std::string peopleText(const Story& story) {
+  std::string out;
+  for (const auto& e : story.people) {
+    if (!out.empty()) out += "\n";
+    out += e.name;
+    if (!e.note.empty()) out += ": " + e.note;
+  }
+  return out;
+}
+
+std::string tailFrom(const std::string& text, const size_t maxBytes) {
+  if (text.size() <= maxBytes) return text;
+  size_t start = text.size() - maxBytes;
+  while (start < text.size() && (static_cast<unsigned char>(text[start]) & 0xC0) == 0x80) ++start;  // UTF-8 start
+  // the first sentence that starts in the window, else the first word
+  for (size_t i = start; i + 2 < text.size() && i < start + maxBytes / 2; ++i) {
+    if ((text[i] == '.' || text[i] == '!' || text[i] == '?' || text[i] == '\n') && text[i + 1] == ' ') {
+      return text.substr(i + 2);
+    }
+    if (text[i] == '\n') return text.substr(i + 1);
+  }
+  const size_t space = text.find(' ', start);
+  return space == std::string::npos ? text.substr(start) : text.substr(space + 1);
+}
+
+std::string throughLine(const Story& story) {
+  if (story.uptoTitle.empty()) return {};
+  char line[160];
+  snprintf(line, sizeof(line), tr(STR_STORY_THROUGH_FORMAT), story.uptoTitle.c_str());
+  return line;
+}
+
+std::string htmlToText(const char* html, const size_t size, const size_t maxBytes) {
+  std::string out;
+  out.reserve(std::min(size / 2, maxBytes));
+  bool space = false;  // a space is owed before the next visible character
+  int newlines = 2;    // newlines already at the end of `out` (start counts as a paragraph start)
+  const auto put = [&](const char* s, size_t n) {
+    if (space && newlines == 0) out += ' ';
+    space = false;
+    out.append(s, n);
+    newlines = 0;
+  };
+  const auto paragraph = [&] {
+    space = false;
+    while (newlines < 1) {
+      out += '\n';
+      ++newlines;
+    }
+  };
+  size_t i = 0;
+  while (i < size && out.size() < maxBytes) {
+    const char c = html[i];
+    if (c == '<') {
+      if (size - i >= 4 && std::strncmp(html + i, "<!--", 4) == 0) {
+        const char* end = findSeq(html + i + 4, size - i - 4, "-->", 3);
+        i = end ? static_cast<size_t>(end - html) + 3 : size;
+        continue;
+      }
+      size_t j = i + 1;
+      const bool closing = j < size && html[j] == '/';
+      if (closing) ++j;
+      const size_t nameStart = j;
+      while (j < size && (isalnum(static_cast<unsigned char>(html[j])) || html[j] == ':')) ++j;
+      const char* name = html + nameStart;
+      const size_t nameLen = j - nameStart;
+      // skip the tag, minding quoted attribute values
+      char quote = 0;
+      while (j < size && (quote || html[j] != '>')) {
+        if (quote && html[j] == quote) {
+          quote = 0;
+        } else if (!quote && (html[j] == '"' || html[j] == '\'')) {
+          quote = html[j];
+        }
+        ++j;
+      }
+      i = j < size ? j + 1 : size;
+      if (!closing &&
+          (tagIs(name, nameLen, "script") || tagIs(name, nameLen, "style") || tagIs(name, nameLen, "head"))) {
+        // skip everything up to the matching end tag
+        char endTag[12];
+        snprintf(endTag, sizeof(endTag), "</%.*s", static_cast<int>(std::min<size_t>(nameLen, 8)), name);
+        const char* end = findSeq(html + i, size - i, endTag, std::strlen(endTag));
+        if (!end) break;
+        i = static_cast<size_t>(end - html);
+        continue;
+      }
+      if (isBlockTag(name, nameLen)) paragraph();
+      continue;
+    }
+    if (c == '&') {
+      const char* semi = static_cast<const char*>(memchr(html + i, ';', std::min<size_t>(size - i, 12)));
+      if (semi) {
+        const std::string entity(html + i + 1, semi);
+        std::string decoded;
+        if (!entity.empty() && entity[0] == '#') {
+          const bool hex = entity.size() > 1 && (entity[1] == 'x' || entity[1] == 'X');
+          appendUtf8(decoded, static_cast<uint32_t>(strtoul(entity.c_str() + (hex ? 2 : 1), nullptr, hex ? 16 : 10)));
+        } else if (entity == "amp") {
+          decoded = "&";
+        } else if (entity == "lt") {
+          decoded = "<";
+        } else if (entity == "gt") {
+          decoded = ">";
+        } else if (entity == "quot") {
+          decoded = "\"";
+        } else if (entity == "apos") {
+          decoded = "'";
+        } else if (entity == "nbsp") {
+          decoded = " ";
+        } else if (entity == "mdash") {
+          decoded = "\xE2\x80\x94";
+        } else if (entity == "ndash") {
+          decoded = "\xE2\x80\x93";
+        } else if (entity == "hellip") {
+          decoded = "\xE2\x80\xA6";
+        } else if (entity == "rsquo" || entity == "lsquo") {
+          decoded = entity == "rsquo" ? "\xE2\x80\x99" : "\xE2\x80\x98";
+        } else if (entity == "rdquo" || entity == "ldquo") {
+          decoded = entity == "rdquo" ? "\xE2\x80\x9D" : "\xE2\x80\x9C";
+        }
+        if (!decoded.empty()) {
+          if (decoded == " ") {
+            space = true;
+          } else {
+            put(decoded.data(), decoded.size());
+          }
+          i = static_cast<size_t>(semi - html) + 1;
+          continue;
+        }
+      }
+    }
+    if (c == ' ' || c == '\n' || c == '\r' || c == '\t') {
+      space = true;
+      ++i;
+      continue;
+    }
+    put(&c, 1);
+    ++i;
+  }
+  while (!out.empty() && (out.back() == '\n' || out.back() == ' ')) out.pop_back();
+  return out;
+}
+
+bool buildRequest(const std::string& bookPath, const bool spanish, const bool sendChapters, const bool sendCurrent,
+                  std::string& body, std::string& bookId) {
+  body.clear();
+  bookId.clear();
+  if (!FsHelpers::hasEpubExtension(bookPath)) return false;
+  Epub epub(bookPath, "/.crosspoint");
+  // The book was opened before, so its caches are there; never build them at sleep.
+  if (!epub.load(false, true, Epub::XLocationLoadMode::Skip)) return false;
+  if (epub.getTitle().empty()) return false;
+  bookId = BookRatings::bookId(epub.getTitle());
+  EpubReaderUtils::Progress progress;
+  if (!EpubReaderUtils::loadProgress(epub, progress, "STORY")) return false;
+
+  Story local;
+  load(bookId, local);
+  const int count = epub.getSpineItemsCount();
+  const int at = std::min(progress.spineIndex, count);
+  const int from = std::max({local.have + 1, at - CATCH_UP, 0});
+  const bool waiting = local.have > local.upto;  // the brain has chapters it has not read yet
+
+  JsonDocument doc;
+  JsonObject book = doc["book"].to<JsonObject>();
+  book["id"] = bookId;
+  book["title"] = epub.getTitle();
+  book["author"] = epub.getAuthor();
+  doc["lang"] = spanish ? "es" : "en";
+  doc["at"] = at;
+  JsonArray chapters = doc["chapters"].to<JsonArray>();
+  size_t sent = 0, bytes = 0;
+  for (int spine = from; sendChapters && spine < at && sent < CHAPTERS_PER_SLEEP; ++spine) {
+    const auto item = epub.getSpineItem(spine);
+    size_t size = 0;
+    HeapByteBuffer html = item.href.empty() ? HeapByteBuffer{} : epub.readItemToPsram(item.href, size);
+    // An unreadable chapter goes empty, so the brain moves past it instead of asking for it again.
+    std::string text = html ? htmlToText(reinterpret_cast<const char*>(html.get()), size) : std::string();
+    html.reset();
+    JsonObject c = chapters.add<JsonObject>();
+    c["spine"] = spine;
+    const std::string title = chapterTitle(epub, spine);
+    if (!title.empty()) c["title"] = title;
+    bytes += text.size();
+    c["text"] = std::move(text);
+    ++sent;
+  }
+
+  // This chapter so far: the chapter being read up to the saved position, when that moved enough.
+  uint32_t currentBytes = 0;
+  if (sendCurrent && at < count) {
+    const auto item = epub.getSpineItem(at);
+    size_t size = 0;
+    HeapByteBuffer html = item.href.empty() ? HeapByteBuffer{} : epub.readItemToPsram(item.href, size);
+    if (html) {
+      std::string text = htmlToText(reinterpret_cast<const char*>(html.get()), size, MAX_CURRENT_SCAN);
+      html.reset();
+      // The saved position counts the chapter's visible text bytes, close to this plain text; older saves only
+      // have the page, so use the share of pages read.
+      uint32_t offset = 0;
+      if (progress.hasVisibleTextOffset) {
+        offset = progress.visibleTextOffset;
+      } else if (progress.hasPageCount && progress.pageCount > 0) {
+        offset = static_cast<uint32_t>(static_cast<uint64_t>(text.size()) * progress.pageNumber / progress.pageCount);
+      }
+      offset = std::min<uint32_t>(offset, static_cast<uint32_t>(text.size()));
+      const bool moved = local.currentSpine != at || offset >= local.currentOffset + CURRENT_STEP_BYTES ||
+                         offset + CURRENT_STEP_BYTES <= local.currentOffset;
+      if (offset >= MIN_CURRENT_BYTES && moved) {
+        text.resize(offset);
+        if (text.size() > MAX_CHAPTER_BYTES) text = tailFrom(text, MAX_CHAPTER_BYTES);
+        JsonObject current = doc["current"].to<JsonObject>();
+        current["spine"] = at;
+        current["offset"] = offset;
+        const std::string title = chapterTitle(epub, at);
+        if (!title.empty()) current["title"] = title;
+        currentBytes = static_cast<uint32_t>(text.size());
+        current["text"] = std::move(text);
+      }
+    }
+  }
+
+  if (sent == 0 && !waiting && currentBytes == 0) {
+    LOG_INF("STORY", "Story: nothing to send for spine %d (have %d)", at, local.have);
+    return true;
+  }
+  serializeJson(doc, body);
+  LOG_INF("STORY", "Story: %u chapters from spine %d (%u bytes), current %u bytes, brain waiting=%d",
+          static_cast<unsigned>(sent), from, static_cast<unsigned>(bytes), static_cast<unsigned>(currentBytes),
+          waiting ? 1 : 0);
+  return true;
+}
+
+bool applyReply(const std::string& bookId, const std::string& replyJson) {
+  JsonDocument doc;
+  if (deserializeJson(doc, replyJson) != DeserializationError::Ok) return false;
+  JsonObjectConst o = doc["story"];
+  if (o.isNull()) return false;
+  Story story;
+  load(bookId, story);  // keeps read_at
+  story.id = bookId;
+  readMemory(o, story);
+  return save(story);
+}
+
+bool takePreviously(const std::string& title, Story& story) {
+  if (title.empty()) return false;
+  const std::string id = BookRatings::bookId(title);
+  const bool known = load(id, story);
+  const int64_t now = trustedtime::trustedNow();
+  if (now <= 0) return false;  // no trusted clock: never guess how long it has been
+  const int64_t after = previouslyAfterSeconds();
+  const bool show = after > 0 && known && story.hasAnything() && story.readAt > 0 && now - story.readAt > after;
+  story.id = id;
+  if (story.title.empty()) story.title = title;
+  story.readAt = now;
+  if (!save(story)) LOG_ERR("STORY", "Could not note when this book was opened");
+  return show;
+}
+
+namespace {
+constexpr char FORGET_PATH[] = "/.crossmux/story/forget.txt";
+
+bool writeForgets(const std::vector<std::string>& ids) {
+  if (ids.empty()) return !Storage.exists(FORGET_PATH) || Storage.remove(FORGET_PATH);
+  if (!Storage.exists(STORY_DIR) && !Storage.mkdir(STORY_DIR, true)) return false;
+  std::string raw;
+  for (const auto& id : ids) raw += id + "\n";
+  HalFile file;
+  if (!Storage.openFileForWrite("STORY", FORGET_PATH, file)) return false;
+  const bool ok = file.write(reinterpret_cast<const uint8_t*>(raw.data()), raw.size()) == raw.size();
+  return file.close() && ok;
+}
+}  // namespace
+
+std::vector<std::string> pendingForgets() {
+  std::vector<std::string> ids;
+  std::string raw;
+  if (!Storage.exists(FORGET_PATH) || !Storage.readFileToString("STORY", FORGET_PATH, 2048, raw)) return ids;
+  size_t start = 0;
+  while (start < raw.size()) {
+    size_t end = raw.find('\n', start);
+    if (end == std::string::npos) end = raw.size();
+    std::string id = raw.substr(start, end - start);
+    if (id.size() == 16 && std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+    start = end + 1;
+  }
+  return ids;
+}
+
+void forgotten(const std::vector<std::string>& sent) {
+  std::vector<std::string> ids = pendingForgets();
+  ids.erase(
+      std::remove_if(ids.begin(), ids.end(),
+                     [&sent](const std::string& id) { return std::find(sent.begin(), sent.end(), id) != sent.end(); }),
+      ids.end());
+  writeForgets(ids);
+}
+
+bool forget(const std::string& title) {
+  if (title.empty()) return false;
+  const std::string id = BookRatings::bookId(title);
+  const std::string path = pathFor(id);
+  if (Storage.exists(path.c_str()) && !Storage.remove(path.c_str())) return false;
+  std::vector<std::string> ids = pendingForgets();
+  if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+  if (ids.size() > 32) ids.erase(ids.begin(), ids.end() - 32);
+  LOG_INF("STORY", "Story forgotten here; the brain forgets it at the next sleep");
+  return writeForgets(ids);
+}
+
+int bookCount() {
+  int count = 0;
+  FsFile dir = Storage.open(STORY_DIR);
+  if (!dir || !dir.isDirectory()) {
+    dir.close();
+    return 0;
+  }
+  char name[64];
+  for (auto entry = dir.openNextFile(); entry; entry = dir.openNextFile()) {
+    entry.getName(name, sizeof(name));
+    const size_t len = strlen(name);
+    if (!entry.isDirectory() && len == 21 && strcmp(name + 16, ".json") == 0) ++count;
+    entry.close();
+  }
+  dir.close();
+  return count;
+}
+
+std::string titleOf(const std::string& path) {
+  if (!FsHelpers::hasEpubExtension(path) || !Storage.exists(path.c_str())) return {};
+  Epub epub(path, "/.crosspoint");
+  if (!epub.load(false, true, Epub::XLocationLoadMode::Skip)) return {};
+  return epub.getTitle();
+}
+
+void noteLeftOff(const std::string& title, const int spine, const std::string& chapter, const std::string& lastText) {
+  if (title.empty()) return;
+  Story story;
+  load(BookRatings::bookId(title), story);
+  story.id = BookRatings::bookId(title);
+  if (story.title.empty()) story.title = title;
+  story.leftOffSpine = spine;
+  story.leftOffChapter = chapter;
+  story.leftOff = tailFrom(lastText, LEFT_OFF_BYTES);
+  const int64_t now = trustedtime::trustedNow();
+  if (now > 0) story.readAt = now;
+  if (!save(story)) LOG_ERR("STORY", "Could not note where this book was left");
+}
+}  // namespace minimux::StoryMemory

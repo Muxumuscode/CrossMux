@@ -49,6 +49,8 @@ enum class SettingAction {
   About,
   BatteryInfo,
   PrepareBooksCharging,
+  MiniMuxForgetStory,  // CrossMux: Settings > MiniMux
+  MiniMuxStatus,
   SystemDevice,
   SystemAdvanced,
   SystemFilesCache,
@@ -266,6 +268,7 @@ class SettingsActivity final : public Activity {
   std::vector<SettingInfo> readerPageLayoutSettings;
   std::vector<SettingInfo> readerScreenMarginSettings;
   std::vector<SettingInfo> controlsSettings;
+  std::vector<SettingInfo> minimuxSettings;
   std::vector<SettingInfo> controlsPowerSettings;
   std::vector<SettingInfo> controlsHomeButtonSettings;
   std::vector<SettingInfo> controlsFrontButtonSettings;
@@ -323,7 +326,8 @@ class SettingsActivity final : public Activity {
   StrId languageError = StrId::_COUNT;
   MenuNavigationNote menuNavigationNote;
 
-  static constexpr int categoryCount = 4;
+  static constexpr int categoryCount = 5;  // CrossMux: MiniMux after System
+  static constexpr int systemCategoryIndex = 3;
   static const StrId categoryNames[categoryCount];
 
   // FreeInkApp hosts the tab bar + settings list (themed, touch-routed); the

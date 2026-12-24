@@ -645,7 +645,7 @@ inline constexpr size_t SHIP_MODE_SETTINGS_COUNT = 0;
 #endif
 
 inline size_t getBaseSettingsCapacity() {
-  return BASE_SETTINGS_CAPACITY + 7 + SLIDE_SWITCH_SETTINGS_COUNT + SHIP_MODE_SETTINGS_COUNT;
+  return BASE_SETTINGS_CAPACITY + 14 + SLIDE_SWITCH_SETTINGS_COUNT + SHIP_MODE_SETTINGS_COUNT;
 }
 
 using SettingVisitor = void (*)(SettingInfo&&, void*);
@@ -865,6 +865,18 @@ inline std::vector<SettingInfo> buildReaderSettingsParentList(const std::vector<
   addSettingByName(readerSettings, allSettings, StrId::STR_DICTIONARY);
   addSettingByName(readerSettings, allSettings, StrId::STR_INDEXING_METHOD);
   return readerSettings;
+}
+
+// CrossMux: Settings > MiniMux. Its switches, then Forget This Book's Story and MiniMux Status.
+inline std::vector<SettingInfo> buildMiniMuxSettingsList(const std::vector<SettingInfo>& allSettings) {
+  std::vector<SettingInfo> settings;
+  settings.reserve(9);
+  for (const auto& setting : allSettings) {
+    if (setting.category == StrId::STR_CAT_MINIMUX) settings.push_back(setting);
+  }
+  settings.push_back(SettingInfo::Action(StrId::STR_MINIMUX_FORGET, SettingAction::MiniMuxForgetStory));
+  settings.push_back(SettingInfo::Action(StrId::STR_MINIMUX_STATUS, SettingAction::MiniMuxStatus));
+  return settings;
 }
 
 inline std::vector<SettingInfo> buildBookReaderSettingsParentList(const std::vector<SettingInfo>& allSettings) {

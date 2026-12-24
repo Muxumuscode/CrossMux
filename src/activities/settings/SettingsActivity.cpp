@@ -3,9 +3,11 @@
 #include <BoardConfig.h>
 #include <GfxRenderer.h>
 #include <HalGPIO.h>
+#include <HalStorage.h>
 #include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
+#include <TrustedTime.h>
 #include <WiFi.h>
 
 #include <algorithm>
@@ -50,6 +52,7 @@
 #include "SettingsList.h"
 #include "SilentRestart.h"
 #include "StatusBarSettingsActivity.h"
+#include "activities/network/AskMiniActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/plugins/PluginCatalogActivity.h"
 #include "activities/reader/GlobalReadingStats.h"
@@ -64,6 +67,9 @@
 #include "components/UiAppHelpers.h"
 #include "components/icons/frontlightHeaderIcons.h"
 #include "fontIds.h"
+#include "minimux/AskMini.h"
+#include "minimux/SleepSync.h"
+#include "minimux/StoryMemory.h"
 #include "util/DictionaryRegistry.h"
 #include "util/FrontlightSchedule.h"
 
@@ -93,7 +99,8 @@ StrId uiFontErrorString(const FontLoadError error) {
 }  // namespace
 
 const StrId SettingsActivity::categoryNames[categoryCount] = {StrId::STR_CAT_DISPLAY, StrId::STR_CAT_READER,
-                                                              StrId::STR_CAT_CONTROLS, StrId::STR_CAT_SYSTEM};
+                                                              StrId::STR_CAT_CONTROLS, StrId::STR_CAT_SYSTEM,
+                                                              StrId::STR_CAT_MINIMUX};
 
 namespace {
 constexpr int systemVersionFooterSideMargin = 20;
@@ -346,6 +353,7 @@ void SettingsActivity::rebuildSettingsLists() {
   readerFontSettings.clear();
   readerPageLayoutSettings.clear();
   controlsSettings.clear();
+  minimuxSettings.clear();
   controlsPowerSettings.clear();
   controlsHomeButtonSettings.clear();
   controlsFrontButtonSettings.clear();
@@ -387,6 +395,7 @@ void SettingsActivity::rebuildSettingsLists() {
   displaySleepSettings = buildDisplaySleepSettingsList(allSettings);
   displayFrontlightSettings = buildDisplayFrontlightSettingsList(allSettings);
   readerSettings = buildReaderSettingsParentList(allSettings);
+  minimuxSettings = buildMiniMuxSettingsList(allSettings);
   readerFontSettings = buildReaderFontSettingsList(allSettings);
 #if CROSSINK_SCALABLE_FONTS
   if (needsFonts && sdFontSystem.isScalableFamily(SETTINGS.sdFontFamilyName)) {
@@ -530,6 +539,9 @@ void SettingsActivity::setCurrentSettingsForCategory() {
           currentSettings = &systemSettings;
           break;
       }
+      break;
+    case 4:
+      currentSettings = &minimuxSettings;
       break;
   }
   settingsCount = static_cast<int>(currentSettings->size());
@@ -1089,7 +1101,7 @@ void SettingsActivity::onEnter() {
   if (openLanguageDownloadsPending && !isFileBrowserView()) {
     // Land on System > Device, then show the Download Languages popup from loop().
     openLanguageDownloadsPending = false;
-    enterCategory(categoryCount - 1);
+    enterCategory(systemCategoryIndex);
     openSubmenu(SettingAction::SystemDevice);
     pendingLanguageDownloads = true;
   }
@@ -1739,6 +1751,76 @@ void SettingsActivity::toggleCurrentSetting() {
       case SettingAction::BackupStats:
         startActivityForResult(std::make_unique<BackupStatsActivity>(renderer, mappedInput), resultHandler);
         break;
+      case SettingAction::MiniMuxForgetStory: {
+        // The book last opened in the reader.
+        const std::string title = minimux::StoryMemory::titleOf(APP_STATE.openEpubPath);
+        if (title.empty()) {
+          GUI.drawPopup(renderer, tr(STR_MINIMUX_NO_BOOK));
+          delay(1500);
+          requestUpdate();
+          break;
+        }
+        char body[400];
+        snprintf(body, sizeof(body), tr(STR_MINIMUX_FORGET_CONFIRM), title.c_str());
+        startActivityForResult(
+            std::make_unique<ConfirmationActivity>(renderer, mappedInput, tr(STR_MINIMUX_FORGET), body),
+            [this, title](const ActivityResult& result) {
+              if (!result.isCancelled && !minimux::StoryMemory::forget(title)) {
+                LOG_ERR("SET", "Could not forget the story");
+              }
+              requestUpdate();
+            });
+        break;
+      }
+      case SettingAction::MiniMuxStatus: {
+        std::string text;
+        char line[220];
+        AskMini::Config config;
+        if (Storage.exists(AskMini::CONFIG_PATH) && AskMini::loadConfig(config) && config.valid()) {
+          // the brain's host only: never the token
+          std::string host = config.url;
+          const size_t scheme = host.find("://");
+          if (scheme != std::string::npos) host = host.substr(scheme + 3);
+          const size_t slash = host.find('/');
+          if (slash != std::string::npos) host.resize(slash);
+          snprintf(line, sizeof(line), tr(STR_MINIMUX_STATUS_READY), host.c_str());
+          text = line;
+        } else {
+          text = tr(STR_MINIMUX_STATUS_NOT_SET_UP);
+        }
+        const int64_t last = minimux::SleepSync::lastSyncTime();
+        const int64_t now = trustedtime::trustedNow();
+        std::string when = tr(STR_MINIMUX_STATUS_NEVER);
+        if (last > 0 && now >= last) {
+          char ago[48];
+          const int64_t minutes = (now - last) / 60;
+          if (minutes < 60) {
+            snprintf(ago, sizeof(ago), "%d min", static_cast<int>(minutes));
+          } else if (minutes < 48 * 60) {
+            snprintf(ago, sizeof(ago), "%d h", static_cast<int>(minutes / 60));
+          } else {
+            snprintf(ago, sizeof(ago), "%d d", static_cast<int>(minutes / (24 * 60)));
+          }
+          when = ago;
+        }
+        snprintf(line, sizeof(line), tr(STR_MINIMUX_STATUS_LAST_SYNC), when.c_str());
+        text += "\n\n";
+        text += line;
+        snprintf(line, sizeof(line), tr(STR_MINIMUX_STATUS_BOOKS), minimux::StoryMemory::bookCount());
+        text += "\n";
+        text += line;
+        snprintf(line, sizeof(line), tr(STR_MINIMUX_STATUS_BATTERY));
+        text += "\n\n";
+        text += line;
+        auto screen = makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInput, tr(STR_MINIMUX_STATUS), std::move(text),
+                                                         std::string());
+        if (!screen) {
+          LOG_ERR("SET", "OOM: MiniMux status");
+          break;
+        }
+        startActivityForResult(std::move(screen), [this](const ActivityResult&) { requestUpdate(); });
+        break;
+      }
       case SettingAction::ResetGlobalStats:
         startActivityForResult(
             std::make_unique<ConfirmationActivity>(renderer, mappedInput, tr(STR_RESET_ALL_TIME_STATS),
@@ -2031,7 +2113,7 @@ void SettingsActivity::buildSettingsScreen(UiApp::ScreenType& screen) {
     return;
   }
 
-  if (selectedCategoryIndex == 3) {
+  if (selectedCategoryIndex == systemCategoryIndex) {
     const int footerTop = drawSystemVersionFooter(renderer, metrics);
     const int footerReserve = std::max(0, screen.body().bottom() - footerTop + metrics.verticalSpacing);
     screen.insetContent(fui::Insets{0, 0, static_cast<int16_t>(footerReserve), 0});

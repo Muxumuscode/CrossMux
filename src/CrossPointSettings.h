@@ -649,6 +649,25 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // whose BQ25896 can cut the battery (ship mode); other boards always sleep.
   enum TIMEOUT_ACTION : uint8_t { TIMEOUT_ACT_SLEEP = 0, TIMEOUT_ACT_POWER_OFF = 1, TIMEOUT_ACTION_COUNT };
   uint8_t sleepTimeoutAction = TIMEOUT_ACT_SLEEP;
+  // CrossMux: when opening a book shows MiniMux's "Previously" page (minimux/StoryMemory.h): after this long away.
+  enum STORY_PREVIOUSLY : uint8_t {
+    PREVIOUSLY_OFF = 0,
+    PREVIOUSLY_1H,
+    PREVIOUSLY_3H,
+    PREVIOUSLY_8H,
+    PREVIOUSLY_1D,
+    PREVIOUSLY_1W,
+    STORY_PREVIOUSLY_COUNT
+  };
+  uint8_t storyPreviously = PREVIOUSLY_3H;
+  // CrossMux: the Settings > MiniMux tab (minimux/AskMini.h, SleepSync.h, StoryMemory.h).
+  uint8_t minimuxSleepSync = 1;  // library, ratings and progress at sleep
+  uint8_t minimuxStory = 1;      // finished chapters at sleep, for the story memory
+  uint8_t minimuxCurrent = 1;    // the chapter being read at sleep, for "this chapter so far"
+  uint8_t minimuxOffline = 1;    // What's going on? / Who are these characters? from the memory first
+  enum MINIMUX_LANGUAGE : uint8_t { MINIMUX_LANG_AUTO = 0, MINIMUX_LANG_EN, MINIMUX_LANG_ES, MINIMUX_LANGUAGE_COUNT };
+  uint8_t minimuxLanguage = MINIMUX_LANG_AUTO;  // Auto: the setup file's "lang"
+  uint8_t minimuxShowCost = 1;                  // the cost line under online answers
   // Quarter-dBm ceiling; 0 preserves the driver's default transmit power.
   uint8_t wifiTransmitPower = 0;
   // E-ink refresh frequency (default 15 pages)

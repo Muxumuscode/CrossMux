@@ -1,6 +1,7 @@
 #pragma once
 
 #include <EpdFontFamily.h>
+#include <I18n.h>
 
 #include <memory>
 #include <string>
@@ -24,11 +25,17 @@ class LibrarySync;
 //   Back restarts into the book or Home. "Ask more" types a follow-up and sends it on the same connection.
 // - LastAnswer: shows the answer saved by the last question, without the network; "Ask more" restarts into the
 //   network boot with the follow-up.
+// - Story: shows text the caller passes (the story so far, minimux/StoryMemory.h) in the open book's look, without
+//   the network; the button continues.
 class AskMiniActivity final : public Activity {
  public:
-  enum class Mode : uint8_t { Handoff, Network, LastAnswer };
+  enum class Mode : uint8_t { Handoff, Network, LastAnswer, Story };
   // `origin` is AskMini::FROM_READER or AskMini::FROM_HOME.
   AskMiniActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, Mode mode, uint32_t origin);
+  // Mode::Story: `title` above the text in bold, `footer` beside the face. With `onlineLabel`, the button says it
+  // and finishes with a MenuResult (the caller asks online); otherwise it continues.
+  AskMiniActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title, std::string text,
+                  std::string footer, std::string onlineLabel = {});
   ~AskMiniActivity() override;
 
   void onEnter() override;
@@ -90,6 +97,13 @@ class AskMiniActivity final : public Activity {
                 bool endsParagraph) const;
   void sendFollowUp(const std::string& typed);
   Rect askMoreRect() const;  // the touch button under the answer
+  // The button under the text: "Ask more", or "Continue" on the story screen.
+  const char* buttonLabel() const {
+    if (mode != Mode::Story) return tr(STR_ASK_MINI_FOLLOW_UP);
+    return storyOnline.empty() ? tr(STR_CONTINUE) : storyOnline.c_str();
+  }
+  std::string storyOnline;  // Mode::Story: the "Ask online" label, empty for Continue
+  void storyButton();       // Mode::Story's button: continue, or finish asking online
   void nextPage();
   void previousPage();
 };
