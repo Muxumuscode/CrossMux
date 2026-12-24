@@ -1,13 +1,13 @@
-# Apply CrossMux's pending freeink-sdk patches (scripts/lilygo/sdk-patches/*.patch)
+# Apply InkMux's pending freeink-sdk patches (scripts/lilygo/sdk-patches/*.patch)
 # to the freeink-sdk submodule, as commits on its t5s3-hw-port branch.
 #
 # These are SDK changes made in a session that could not push to
 # Muxumuscode/freeink-sdk. After applying: build and flash, then push the SDK
-# branch and commit the advanced submodule gitlink in CrossMux, e.g.
+# branch and commit the advanced submodule gitlink in InkMux, e.g.
 #   git -C freeink-sdk push <fork remote> t5s3-hw-port
 #   git add freeink-sdk; git commit -m "chore: advance freeink-sdk"
 #
-# Usage (from the CrossMux folder):  powershell -File scripts\lilygo\apply_sdk_patches.ps1
+# Usage (from the InkMux folder):  powershell -File scripts\lilygo\apply_sdk_patches.ps1
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 $sdk = Join-Path $root "freeink-sdk"

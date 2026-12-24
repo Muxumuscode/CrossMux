@@ -157,7 +157,7 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
                         {StrId::STR_INDEXING_INCREMENTAL, StrId::STR_INDEXING_FULL_SECTION}, "indexingMethod",
                         StrId::STR_CAT_READER));
 
-  // --- MiniMux (CrossMux) ---
+  // --- MiniMux (InkMux) ---
   add(SettingInfo::Toggle(StrId::STR_MINIMUX_SLEEP_SYNC, &CrossPointSettings::minimuxSleepSync, "minimuxSleepSync",
                           StrId::STR_CAT_MINIMUX));
   add(SettingInfo::Toggle(StrId::STR_MINIMUX_STORY, &CrossPointSettings::minimuxStory, "minimuxStory",

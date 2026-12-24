@@ -867,7 +867,7 @@ inline std::vector<SettingInfo> buildReaderSettingsParentList(const std::vector<
   return readerSettings;
 }
 
-// CrossMux: Settings > MiniMux. Its switches, then Forget This Book's Story and MiniMux Status.
+// InkMux: Settings > MiniMux. Its switches, then Forget This Book's Story and MiniMux Status.
 inline std::vector<SettingInfo> buildMiniMuxSettingsList(const std::vector<SettingInfo>& allSettings) {
   std::vector<SettingInfo> settings;
   settings.reserve(9);

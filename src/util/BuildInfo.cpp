@@ -22,9 +22,11 @@
 
 namespace AppVersion {
 const char* version() { return CROSSINK_VERSION; }
-// The T5 build is CrossMux, versioned separately from CrossInk (2.0.0.N).
-#if defined(FREEINK_DEVICE_LILYGO) && FREEINK_DEVICE_LILYGO
-const char* versionLabel() { return "CrossMux " CROSSINK_VERSION; }
+// The T5 build is InkMux (or InkMux Prime, src/InkMuxBuild.h), versioned separately from CrossInk (2.1.0.N).
+#if defined(INKMUX_PRIME) && INKMUX_PRIME
+const char* versionLabel() { return "InkMux Prime " CROSSINK_VERSION; }
+#elif defined(FREEINK_DEVICE_LILYGO) && FREEINK_DEVICE_LILYGO
+const char* versionLabel() { return "InkMux " CROSSINK_VERSION; }
 #else
 const char* versionLabel() { return "CrossInk " CROSSINK_VERSION; }
 #endif

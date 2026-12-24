@@ -30,7 +30,7 @@ namespace {
 constexpr uint32_t SECTION_CACHE_MAGIC = 0x535843FF;  // bytes: 0xFF, "CXS"
 
 // Skip 134 (0x86), used for suspended sections during ornament testing.
-// CrossMux: its v119 (headings never hyphenated, CrossPoint #4442) is below 135, so CrossMux caches rebuild once.
+// InkMux: its v119 (headings never hyphenated, CrossPoint #4442) is below 135, so InkMux caches rebuild once.
 constexpr uint8_t SECTION_FILE_VERSION = 135;
 // Suspended incremental build: valid pages plus LUTs and a parse-watermark trailer.
 // Change this with layout or payload changes so stale partial pages cannot resume

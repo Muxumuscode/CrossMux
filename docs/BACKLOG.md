@@ -1,6 +1,6 @@
-# CrossMux backlog
+# InkMux backlog
 
-The one live backlog for CrossMux (the LilyGo T5-4.7 S3 build) and its MiniMux reading companion. It replaces the separate
+The one live backlog for InkMux (the LilyGo T5-4.7 S3 build) and its MiniMux reading companion. It replaces the separate
 files that were in `docs/backlog/` (merged here on 2026-12-24; git history keeps them) and the private audit plan. Items were
 checked against the code on 2026-12-24; `[checked]` marks a status read from the code, not remembered.
 
@@ -12,7 +12,7 @@ The MiniMux brain is the owner's private service; its own backlog lives with it.
 1. **Try the story so far on the T5** (built on `feat/story-so-far`): finish a chapter, sleep with Wi-Fi in reach, then
    check *Story so far*, the offline *What's going on?* and *Who are these characters?*, and the Previously page
    (Settings > MiniMux > Previously Page), and the rest of the Settings > MiniMux tab. Watch the "story" rows in the Link app's Costs screen for the real cost.
-2. **Try on the T5 what is built but not seen** (merged in CrossMux#4): hearts on rated Library rows, *Mark as Finished*
+2. **Try on the T5 what is built but not seen** (merged in InkMux#4): hearts on rated Library rows, *Mark as Finished*
    asking where the book was read, and Library plus Browse Files both in the Dashboard dock.
 3. **Small follow-ups to the ratings work** (not built) [checked]:
    - Books marked *read on another device* show no finished mark in the Library and are not hidden by *Hide Finished
@@ -60,12 +60,15 @@ Open questions and checks:
 - Test plan not run: ten lookups in English and Spanish on a real book, time from tap to answer, and the brain's reading
   memory checked after a week.
 
-**For other CrossMux users** (not a priority): an "assistant provider" setting (the owner's service, any OpenAI-compatible
+**For other InkMux users** (not a priority): an "assistant provider" setting (the owner's service, any OpenAI-compatible
 endpoint such as OpenRouter, or a webhook), a small reference proxy so the device holds only a revocable token, a local reading
 journal on the SD card for memory without any service, off by default with a clear notice that page text leaves the device.
 Voice only on boards with a microphone (the Metalio E-Ink 4 Plus is a candidate; check its specs).
 
 ### MiniMux for anyone: an OpenRouter key instead of the brain (after the personal build)
+
+Since 2026-12-24 every MiniMux feature is in InkMux Prime only (`env:lilygo-prime`, `src/InkMuxBuild.h`); the public
+InkMux hides it. This item is what brings MiniMux back to the public build.
 
 Goal: the same reading companion for someone who has no MiniMux brain, only their own OpenRouter API key. First test: an
 original Xteink X4 (`env:default`: ESP32-C3, no PSRAM, about 380 KB of RAM, a 6.4 MB app slot) that never talks to the
@@ -138,8 +141,8 @@ Open:
 - **Persist the stable-page-number pace** (`StableReadingPace` still resets on every open). Needs a stats format change;
   fold it into the CrossInk 2.1 stats format change below, so the format changes once.
 - **At the CrossInk 2.1 merge:** CrossInk added words per minute (`BookReadingSpeed`, stats slots 8 to 11), display only.
-  1. Keep CrossMux's recent pace for time left; resolve `EpubReaderActivity.cpp`, `BookReadingStats`, `ReadingPace.h`, the
-     host tests and `SimulatorSmokeTest.cpp` in CrossMux's favour on the pace and time-left paths, and take CrossInk's word
+  1. Keep InkMux's recent pace for time left; resolve `EpubReaderActivity.cpp`, `BookReadingStats`, `ReadingPace.h`, the
+     host tests and `SimulatorSmokeTest.cpp` in InkMux's favour on the pace and time-left paths, and take CrossInk's word
      counting and `BookReadingSpeed` alongside.
   2. Show CrossInk's Est. WPM in the Dashboard stats row; keep two-decimal pages/min in Book Stats.
   3. Switch the title readout to a recent words per minute (same 1/25 nudge) with the arrow against the lifetime WPM; fall
@@ -153,7 +156,7 @@ Open:
 - **Waveform:** confirm upstream's T5 waveform on the glass; compare with Aurora's vendor waveform if text looks soft.
 - **Home-pad guard:** the 300 ms guard after a screen contact also drops a real Home tap right after a page turn. If Home
   feels unresponsive, drop it to 150-200 ms (the log line `Ignored a Home-key tap...` shows it happening).
-- **CrossMux Games:** Continue after quitting shows a broken screen in *Big2Small* (save-state restore with that game's
+- **InkMux Games:** Continue after quitting shows a broken screen in *Big2Small* (save-state restore with that game's
   raster effects; battery saves are fine). Real-finger touch, speed and ghosting not checked yet.
 - **Flip case:** designed (OpenSCAD, TPU bumper and a reversible rigid lid), not printed. Test print, then tune `fit` and
   `snap_ridge`.
@@ -174,7 +177,7 @@ Ranked by usefulness per KB of flash. [checked 2026-12-24: none of these has cod
 - **Partner progress:** with another CrossPoint-family reader on the same book, "on chapter 12 (64%)" and "Jump to their
   page", using the existing nearby sync.
 - **Grayscale photo frame** sleep mode from `/photos/`.
-- **E-ink-native games** in CrossMux Games (sudoku, chess, minesweeper, solitaire, nonograms): no CrossMux flash.
+- **E-ink-native games** in InkMux Games (sudoku, chess, minesweeper, solitaire, nonograms): no InkMux flash.
 - **Read-later articles** as an SD plugin (Wallabag, Instapaper or RSS to EPUB).
 - **BLE page-turn remote:** large (+150-250 KB for NimBLE), only if flash allows.
 - **Dock items cached** in `onEnter()` instead of rebuilt on every `loop()` and `render()` (tidiness, not speed).
@@ -184,18 +187,24 @@ Drive mode on the T5 (it cost 44 KB of internal RAM and long chapters failed).
 
 ## Done (for reference)
 
+- 2026-12-24: CrossMux renamed InkMux (GitHub `Muxumuscode/InkMux`; the old name clashed with `0x1abin/crossmux`). Two
+  builds from one repo: InkMux (`env:lilygo`, public) and InkMux Prime (`env:lilygo-prime`, the owner's, with MiniMux).
+  Kept on purpose: the `/.crossmux/` SD folder, the NVS key `crossmux`, the `crossmux-t5` device id, the
+  `CROSSMUX-GAMES-IMAGE:1` tag and the Games repo's name (`Muxumuscode/CrossMuxGames`). Book ratings are reached only
+  through Ask MiniMux today, so the public build has no way to rate a book yet: give *Rate this book* its own row.
+
 - 2026-12-24, story so far (`feat/story-so-far`, brain Maxmetrics-Daahboard#59): at sleep the T5 sends the current EPUB's
   finished chapters and the chapter being read; MiniMux keeps a spoiler-safe recap, people, places and things, and "this
   chapter so far". All shown offline: *Story so far*, *What's going on?* and *Who are these characters?* (with *Ask
   online*), and a Previously page with where you left off, after 1 hour to 1 week away (default 3 hours).
-- 2026-12-24, CrossMux#6: merged CrossInk v2.1.0 (and its SDK). The KOSync Auto-push plugin is uninstalled; CrossInk's
+- 2026-12-24, InkMux#6: merged CrossInk v2.1.0 (and its SDK). The KOSync Auto-push plugin is uninstalled; CrossInk's
   built-in Sync on Sleep replaces it and shares the MiniMux sleep sync's Wi-Fi.
 
-- 2026-12-24, CrossMux#4: Ask MiniMux; book ratings with hearts; *Mark as Finished* on this or another device; library sync
+- 2026-12-24, InkMux#4: Ask MiniMux; book ratings with hearts; *Mark as Finished* on this or another device; library sync
   after each Ask and at sleep; *What should I read next?*; the cost line; Library and Browse Files in the dock; the
   ink-drop charging badge. The KOSync Auto-push plugin was checked working next to the sleep sync.
 - 2.0.0.7: the recent reading pace and steady time left.
-- 2.0.0.5: Year in Reading. 2.0.0.4 and later: safe mode, installing CrossMux Games from SD, the Games slot and Home entry,
+- 2.0.0.5: Year in Reading. 2.0.0.4 and later: safe mode, installing InkMux Games from SD, the Games slot and Home entry,
   Power Off on auto-sleep, the Battery screen, list themes filling the tall screen, Spanish strings, a Games line in About.
 - Audit fixes: serial screen commands only on Home, the default branch is `main`, the old cloud branch is gone, the touch
   fix is in the SDK fork, the sleep preview restores inversion, release builds log at level 1 [all checked].

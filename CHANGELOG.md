@@ -1,4 +1,6 @@
-## [Unreleased] - CrossMux (LilyGo T5 S3)
+## [Unreleased] - InkMux (LilyGo T5 S3)
+
+InkMux was called CrossMux until 2026-12-24. Its MiniMux features (Ask MiniMux, library sync, the story so far, Settings > MiniMux) are now in the InkMux Prime build only (`pio run -e lilygo-prime`), because they need the owner's private MiniMux service.
 
 ### Added
 
@@ -12,10 +14,10 @@
 - On the T5, the list-style Home themes (Classic, Lyra, Lyra 3-Covers, RoundedRaff) use the space under the menu for your lifetime totals and a 4-week reading calendar with your current streak.
 - On the T5, `Settings > System > Device > When Time Runs Out` can power the reader off instead of sleeping when the auto-sleep timer expires. The sleep screen stays on the panel; press PWR to turn it back on. With USB connected it sleeps as usual.
 - On the T5, `Settings > System > Battery` shows live fuel-gauge readings: charge, current draw, time left or to full, voltage, learned and design capacity, health, charge cycles, and temperature.
-- On the T5, Home has a **Games** entry that restarts into CrossMux Games (a separate Game Boy player in its own 3.4 MB slot); Back to Reader returns. `Settings > System > About` shows the Games version, or "Needs a USB update" on T5s whose partition table predates the slot (`scripts/lilygo/flash_t5.ps1 -WithPartitions -Games <bin>` adds it once).
-- Spanish translations for the CrossMux strings.
+- On the T5, Home has a **Games** entry that restarts into InkMux Games (a separate Game Boy player in its own 3.4 MB slot); Back to Reader returns. `Settings > System > About` shows the Games version, or "Needs a USB update" on T5s whose partition table predates the slot (`scripts/lilygo/flash_t5.ps1 -WithPartitions -Games <bin>` adds it once).
+- Spanish translations for the InkMux strings.
 - On the T5, **safe mode**: hold IO48 and press BOOT to wake. Home opens instead of the last book, plugins stay off until the next restart, and you can reset all settings (the old file stays on the SD card).
-- On the T5, `Settings > System > SD Card Firmware Update` recognizes a CrossMux Games `.bin` and installs it into the Games slot without touching the reader, so Games updates need no computer.
+- On the T5, `Settings > System > SD Card Firmware Update` recognizes a InkMux Games `.bin` and installs it into the Games slot without touching the reader, so Games updates need no computer.
 - Reading Stats has a **Year in Reading** page after This Device (and All Devices): books finished, reading time, days read, longest streak and highlights for the year, your most-highlighted book, and one of this year's highlights as a quote that changes daily. From January 1 to 14 it shows the year just ended. It needs the clock, and counts this device only.
 - On the T5, **Ask MiniMux**: ask the owner's MiniMux assistant about the book. From the reader menu (More > Ask MiniMux) pick *What's going on?*, *Explain this page*, *Who are these characters?* or type a question; the T5 restarts into a network mode, sends the question with the title, chapter, progress and the text before your position, shows the answer, and Back returns to the same page. Home has Ask MiniMux too, for a typed question or the last answer. Under every answer, **Ask more** opens the keyboard for a follow-up about the same book. Ask MiniMux can be put on any shortcut (the BOOT + IO48 combo, the Home key, Quick Actions), answers use the book's font, size, spacing and alignment (justified when the book is), and the MiniMux face is its Home icon and shows while it thinks. It joins your last Wi-Fi network directly, so an answer usually arrives in about 8-10 seconds, and Ask more reuses the open connection (about 3 seconds). Needs `/.crossmux/minimux.json` on the SD card (see `docs/development/lilygo-t5s3.md`).
 - On the T5, Ask MiniMux shows what each answer cost under it, with the day's total.
@@ -31,8 +33,8 @@
 - On the T5, Dashboard Home's shortcut row always has both Library and Browse Files; the Library/File Browser swap setting only chooses which one the side swipe opens.
 - Based on CrossInk v2.1.0 (2026-12-22).
 - On the T5, the battery gauge is set to the 1500 mAh cell, so a full charge reads 100% instead of about 60% (from freeink-sdk).
-- On the T5, the version shows as `CrossMux 2.0.0.1` at the bottom of Settings, in About, on the boot screen, and in Check for Updates.
-- On the T5, Check for Updates now follows CrossMux's own releases instead of CrossInk's. CrossMux builds are numbered `2.0.0.1`, `2.0.0.2`, and so on, and devices only update to full releases, never pre-releases.
+- On the T5, the version shows as `InkMux 2.0.0.1` at the bottom of Settings, in About, on the boot screen, and in Check for Updates.
+- On the T5, Check for Updates now follows InkMux's own releases instead of CrossInk's. InkMux builds are numbered `2.0.0.1`, `2.0.0.2`, and so on, and devices only update to full releases, never pre-releases.
 - On the T5, Controls and Quick Actions name the keys as printed on the case (BOOT, IO48) and no longer list settings for a side key the T5 doesn't have. New T5 installs default BOOT's tap to Previous Page in books, so BOOT pages back and IO48 pages forward.
 - While on external power, a small ink drop with a lightning bolt appears beside the battery (Home header and reader status bar), and the battery keeps showing its level instead of a solid fill.
 

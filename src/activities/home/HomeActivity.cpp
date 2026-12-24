@@ -35,6 +35,7 @@
 #include "CrossPointState.h"
 #include "FilenameFontSystem.h"
 #include "GlobalActions.h"
+#include "InkMuxBuild.h"
 #include "MappedInputManager.h"
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
@@ -72,8 +73,8 @@ enum class HomeMenuAction {
   ReadingStats,
   Bookmarks,
   FileTransfer,
-  Games,    // CrossMux Games slot (util/GamesSlot.h)
-  AskMini,  // CrossMux Ask Mini (minimux/AskMini.h)
+  Games,    // InkMux Games slot (util/GamesSlot.h)
+  AskMini,  // InkMux Ask Mini (minimux/AskMini.h)
   Settings,
 };
 
@@ -262,7 +263,7 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   if (games_slot::available()) {
     items.push({tr(STR_GAMES), UIIcon::Games, HomeMenuAction::Games});
   }
-#if FREEINK_DEVICE_LILYGO
+#if FREEINK_DEVICE_LILYGO && INKMUX_PRIME  // MiniMux: InkMux Prime only (src/InkMuxBuild.h)
   items.push({tr(STR_ASK_MINI), UIIcon::MiniMux, HomeMenuAction::AskMini});
 #endif
 
@@ -296,7 +297,7 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
   if (games_slot::available()) {
     items.push({tr(STR_GAMES), UIIcon::Games, HomeMenuAction::Games});
   }
-#if FREEINK_DEVICE_LILYGO
+#if FREEINK_DEVICE_LILYGO && INKMUX_PRIME  // MiniMux: InkMux Prime only (src/InkMuxBuild.h)
   items.push({tr(STR_ASK_MINI), UIIcon::MiniMux, HomeMenuAction::AskMini});
 #endif
 

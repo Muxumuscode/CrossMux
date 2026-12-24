@@ -117,9 +117,9 @@ class HomeActivity final : public Activity {
   static void onLibraryOpen();
   static void onSettingsOpen();
   static void onFileTransferOpen();
-  // Switch to the CrossMux Games slot (restarts; returns only on failure).
+  // Switch to the InkMux Games slot (restarts; returns only on failure).
   void onGamesOpen();
-  // CrossMux Ask Mini: a typed question (restarts into its network boot) or the last answer.
+  // InkMux Ask Mini: a typed question (restarts into its network boot) or the last answer.
   void onAskMiniOpen();
   static void onPluginsOpen();
   void onReadingStatsOpen();

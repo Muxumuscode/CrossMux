@@ -563,7 +563,7 @@ struct PayloadHeader {           // 32 bytes, then the four strings back to back
 
 `book.bin` stores EPUB metadata plus lookup tables for spine and TOC entries.
 The current firmware writes this version from `BookMetadataCache`.
-Version 11 (CrossMux) adds `readingSpineEnd` after `tocCount`: the number of spine
+Version 11 (InkMux) adds `readingSpineEnd` after `tocCount`: the number of spine
 items up to and including the last `linear` one. Paging forward past it ends the
 book, so a trailing `linear="no"` nav or contents page is no longer read as one more
 chapter. It equals `spineCount` when the book has no trailing non-linear items.
@@ -1306,7 +1306,7 @@ A missing or mismatched record falls back to individual chapter cache checks.
 
 ### Version 135 (current development)
 
-CrossMux: headings are never hyphenated (CrossPoint #4442), with the same binary layout. CrossMux 2.0.0.x wrote this as
+InkMux: headings are never hyphenated (CrossPoint #4442), with the same binary layout. InkMux 2.0.0.x wrote this as
 version 119, so its caches rebuild once on the move to 135.
 
 Inline ornaments respect their container width, paragraph indent and neighboring text.

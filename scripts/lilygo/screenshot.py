@@ -1,7 +1,7 @@
 """Save the T5's current screen as a PNG over USB serial.
 
 usage: python screenshot.py COM7 out.png
-Needs firmware with CMD:SCREENSHOT (all CrossMux builds) plus pyserial and Pillow.
+Needs firmware with CMD:SCREENSHOT (all InkMux builds) plus pyserial and Pillow.
 The T5 framebuffer is 960x540 landscape; it is rotated to the 540x960 portrait view.
 """
 import re

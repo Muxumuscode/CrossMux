@@ -18,7 +18,7 @@ enum class NetworkBootTarget : uint32_t {
   MANAGE_FONTS = 7,
   DOWNLOAD_ASSETS = 8,
   PLUGINS = 9,
-  ASK_MINI = 10,  // CrossMux: Ask Mini (payload AskMini::FROM_READER / FROM_HOME)
+  ASK_MINI = 10,  // InkMux: Ask Mini (payload AskMini::FROM_READER / FROM_HOME)
 };
 
 constexpr bool isNetworkBootTargetValue(const uint32_t value) {

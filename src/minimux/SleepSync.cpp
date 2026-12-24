@@ -16,6 +16,7 @@
 
 #include "CrossPointSettings.h"
 #include "CrossPointState.h"
+#include "InkMuxBuild.h"
 #include "WifiCredentialStore.h"
 #include "minimux/AskMini.h"
 #include "minimux/BookRatings.h"
@@ -122,6 +123,7 @@ int64_t lastSyncTime() { return lastSyncAt; }
 RunResult run(const std::string& currentBookPath, const bool keepWifiForNextSync) {
   RunResult result;
   keptWifi = false;
+  if (!inkmux::kPrime) return result;  // MiniMux is InkMux Prime only (src/InkMuxBuild.h)
   const uint32_t t0 = millis();
   AskMini::Config config;
   if (!Storage.exists(AskMini::CONFIG_PATH) || !AskMini::loadConfig(config)) return result;

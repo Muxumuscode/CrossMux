@@ -300,7 +300,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     SELECT_CHAPTER = 38,
     ROTATE_FLIP = 39,
     TOGGLE_PAGE_TURN_GESTURES = 40,
-    // CrossMux: open Ask MiniMux (the reading companion's picker in a book, its menu elsewhere).
+    // InkMux: open Ask MiniMux (the reading companion's picker in a book, its menu elsewhere).
     ASK_MINIMUX = 41,
     SHORT_PWRBTN_COUNT
   };
@@ -649,7 +649,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
   // whose BQ25896 can cut the battery (ship mode); other boards always sleep.
   enum TIMEOUT_ACTION : uint8_t { TIMEOUT_ACT_SLEEP = 0, TIMEOUT_ACT_POWER_OFF = 1, TIMEOUT_ACTION_COUNT };
   uint8_t sleepTimeoutAction = TIMEOUT_ACT_SLEEP;
-  // CrossMux: when opening a book shows MiniMux's "Previously" page (minimux/StoryMemory.h): after this long away.
+  // InkMux: when opening a book shows MiniMux's "Previously" page (minimux/StoryMemory.h): after this long away.
   enum STORY_PREVIOUSLY : uint8_t {
     PREVIOUSLY_OFF = 0,
     PREVIOUSLY_1H,
@@ -660,7 +660,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     STORY_PREVIOUSLY_COUNT
   };
   uint8_t storyPreviously = PREVIOUSLY_3H;
-  // CrossMux: the Settings > MiniMux tab (minimux/AskMini.h, SleepSync.h, StoryMemory.h).
+  // InkMux: the Settings > MiniMux tab (minimux/AskMini.h, SleepSync.h, StoryMemory.h).
   uint8_t minimuxSleepSync = 1;  // library, ratings and progress at sleep
   uint8_t minimuxStory = 1;      // finished chapters at sleep, for the story memory
   uint8_t minimuxCurrent = 1;    // the chapter being read at sleep, for "this chapter so far"

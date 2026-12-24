@@ -1,14 +1,14 @@
-# LilyGo T5 (CrossMux): partitions.csv with spiffs replaced by `games`, the
-# CrossMux Games app slot (repos/CrossMuxGames). It is a factory partition, so
+# LilyGo T5 (InkMux): partitions.csv with spiffs replaced by `games`, the
+# InkMux Games app slot (repos/CrossMuxGames). It is a factory partition, so
 # OTA updates (which only target ota_0/ota_1) never touch it.
 #
-# No spiffs: CrossMux's language/hyphenation cache needs a full 0x360000
+# No spiffs: InkMux's language/hyphenation cache needs a full 0x360000
 # partition (AssetCacheStorage::SD_SIZE) or it keeps the cache on the SD card
 # (/.crosspoint/asset-cache.bin, read through PSRAM). A smaller spiffs would sit
 # unused, so the whole region goes to Games.
 #
 # Note: with a factory slot present, erased otadata boots `games`. Flash
-# CrossMux with `pio run -t upload` (writes boot_app0.bin) or
+# InkMux with `pio run -t upload` (writes boot_app0.bin) or
 # scripts/lilygo/flash_t5.ps1, which writes an ota_0 otadata image.
 # Name,   Type, SubType, Offset,  Size, Flags
 nvs,      data, nvs,     0x9000,  0x5000,

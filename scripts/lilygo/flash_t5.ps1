@@ -1,6 +1,6 @@
-# Flash the built CrossMux app to the T5 and make sure it boots.
+# Flash the built InkMux app to the T5 and make sure it boots.
 #
-# usage (PowerShell, from anywhere):  scripts\lilygo\flash_t5.ps1 [-Port COM7] [-WaitMinutes 30]
+# usage (PowerShell, from anywhere):  scripts\lilygo\flash_t5.ps1 [-Port COM7] [-WaitMinutes 30] [-Env lilygo-prime]
 #
 # - Waits for the T5's USB serial port (it vanishes while the reader sleeps; wake it with BOOT).
 # - Writes .pio\build\lilygo\firmware.bin to app0 (0x10000), with retries.
@@ -9,16 +9,16 @@
 #   boots the games slot.)
 # - Pulses a normal reset: esptool's own reset can leave the chip in download mode.
 # Build first with C:\pio\penv\Scripts\pio.exe run -e lilygo (see docs/development/lilygo-t5s3.md).
-param([string]$Port = "", [int]$WaitMinutes = 30, [switch]$WithPartitions, [string]$Games = "")
+param([string]$Port = "", [int]$WaitMinutes = 30, [switch]$WithPartitions, [string]$Games = "", [string]$Env = "lilygo")
 $ErrorActionPreference = "Continue"
 $env:PYTHONUTF8 = "1"
 $py = "C:\pio\penv\Scripts\python.exe"
 $repo = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
-$firmware = Join-Path $repo ".pio\build\lilygo\firmware.bin"
+$firmware = Join-Path $repo ".pio\build\$Env\firmware.bin"  # -Env lilygo-prime: InkMux Prime
 if (-not (Test-Path $firmware)) { Write-Error "No $firmware; build first."; exit 1 }
 $images = @("0x10000", $firmware)
 if ($WithPartitions) {
-  $table = Join-Path $repo ".pio\build\lilygo\partitions.bin"
+  $table = Join-Path $repo ".pio\build\$Env\partitions.bin"
   if (-not (Test-Path $table)) { Write-Error "No $table; build first."; exit 1 }
   $images = @("0x8000", $table) + $images
 }
@@ -47,7 +47,7 @@ while (-not $ok -and (Get-Date) -lt $deadline) {
 if (-not $ok) { Write-Error "Flash failed or no T5 found within $WaitMinutes minutes."; exit 1 }
 
 # Point otadata at app0 rather than erasing it: with the T5's games (factory)
-# slot, erased otadata would boot CrossMux Games instead of the reader.
+# slot, erased otadata would boot InkMux Games instead of the reader.
 $otadata = Join-Path ([System.IO.Path]::GetTempPath()) "crossmux_otadata_ota0.bin"
 & $py -I (Join-Path $PSScriptRoot "make_otadata.py") 0 $otadata
 & $py -m esptool --chip esp32s3 --port $p write-flash 0xe000 $otadata
