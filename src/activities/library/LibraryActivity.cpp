@@ -28,6 +28,7 @@
 #include "activities/library/LibrarySettingsActivity.h"
 #include "activities/reader/BookReadingStats.h"
 #include "activities/reader/EpubReaderActivity.h"
+#include "activities/reader/RateBookActivity.h"
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "activities/util/OptionSelectionActivity.h"
@@ -36,6 +37,9 @@
 #include "components/UiAppHelpers.h"
 #include "components/icons/libraryIcons.h"
 #include "components/icons/listIcons.h"
+#include "components/icons/ratingIcons.h"
+#include "minimux/BookRatings.h"
+#include "minimux/SleepSync.h"
 #include "sync/BookSyncFile.h"
 #include "sync/SyncPending.h"
 
@@ -97,6 +101,7 @@ void LibraryActivity::onEnter() {
     RenderLock lock(*this);
     filenameFontSystem.ensureLoaded(renderer);
   }
+  ratingMarks = BookRatings::loadMarks();
 
   pendingInput.clear();
   inputOverflow = false;
@@ -595,6 +600,7 @@ void LibraryActivity::resetViewport() {
 
 void LibraryActivity::reloadAfterBookAction() {
   swipeDelete.close();
+  ratingMarks = BookRatings::loadMarks();
   refreshIndexIfNeeded(true);
   selection = std::min(selection, std::max(CONTROL_COUNT, CONTROL_COUNT + rowCount() - 1));
   listNav.selected = selection - CONTROL_COUNT;
@@ -1173,6 +1179,25 @@ void LibraryActivity::provideRow(void* user, const uint16_t row, fui::ListItem& 
   }
   const UIIcon icon = self->isFinishedRow(row) ? UIIcon::BookCheck : UITheme::getFileIcon(self->rowScratch.path);
   item.icon = listIconFor(icon, 32);
+  switch (BookRatings::markFor(self->ratingMarks, self->rowScratch.title)) {
+    case BookRatings::Disliked:
+      item.valueIcon = &ratingIcons::hearts1();
+      break;
+    case BookRatings::Okay:
+      item.valueIcon = &ratingIcons::hearts2();
+      break;
+    case BookRatings::Liked:
+      item.valueIcon = &ratingIcons::hearts3();
+      break;
+    case BookRatings::Loved:
+      item.valueIcon = &ratingIcons::hearts4();
+      break;
+    case BookRatings::DROPPED_MARK:
+      item.valueIcon = &ratingIcons::brokenHeart();
+      break;
+    default:
+      break;
+  }
   item.actionValue = static_cast<int16_t>(row);
   if (!SETTINGS.libraryListExpanded) return;
   if (self->sort == Sort::DateAdded) {
@@ -1673,6 +1698,91 @@ void LibraryActivity::promptRemoveBook(const std::string& path, const std::strin
              std::move(handler));
 }
 
+std::optional<StrId> LibraryActivity::ratingLabel(const std::string& title) {
+  BookRatings::Rating rating;
+  if (!BookRatings::load(BookRatings::bookId(title), rating)) return std::nullopt;
+  if (rating.dropped) return StrId::STR_RATE_DROPPED;
+  switch (rating.reaction) {
+    case BookRatings::Loved:
+      return StrId::STR_RATE_LOVED;
+    case BookRatings::Liked:
+      return StrId::STR_RATE_LIKED;
+    case BookRatings::Okay:
+      return StrId::STR_RATE_OKAY;
+    case BookRatings::Disliked:
+      return StrId::STR_RATE_DISLIKED;
+    default:
+      return std::nullopt;
+  }
+}
+
+void LibraryActivity::openRateBook(const RecentBook& book) {
+  openDialog(makeUniqueNoThrow<RateBookActivity>(renderer, mappedInput, book.title, book.author, false),
+             [this, path = book.path](const ActivityResult&) {
+               minimux::SleepSync::markChanged(path);
+               reloadAfterBookAction();
+             });
+}
+
+// Mark as Finished asks where the book was read. "On another device" (books moved over already read) tells MiniMux
+// it was read without counting it among this device's finished books; "On this device" is the reader's own
+// completion, counted in its stats. Either way an unrated book then asks for its rating.
+void LibraryActivity::toggleFinished(const RecentBook& book) {
+  if (BookRatings::readElsewhere(book.title)) {
+    if (BookRatings::setReadElsewhere(book.title, false)) {
+      BookActions::drawToast(renderer, tr(STR_MARKED_UNFINISHED));
+      minimux::SleepSync::markChanged(book.path);
+      delay(1000);
+    }
+    reloadAfterBookAction();
+    return;
+  }
+  const auto finished = [this, book](const bool completed, const char* toast) {
+    BookActions::drawToast(renderer, toast);
+    minimux::SleepSync::markChanged(book.path);
+    delay(1000);
+    // Finished and not rated yet: ask how it was, as the reader does at the end of a book.
+    if (completed && !ratingLabel(book.title)) {
+      openRateBook(book);
+      return;
+    }
+    reloadAfterBookAction();
+  };
+  if (BookActions::isBookCompleted(book.path)) {
+    bool completed = false;
+    if (BookActions::toggleBookCompleted(book.path, book.title, completed)) {
+      finished(completed, completed ? tr(STR_MARKED_FINISHED) : tr(STR_MARKED_UNFINISHED));
+    } else {
+      reloadAfterBookAction();
+    }
+    return;
+  }
+  openDialog(makeUniqueNoThrow<OptionSelectionActivity>(
+                 renderer, mappedInput, "LibraryFinishedWhere", StrId::STR_FINISHED_WHERE,
+                 std::vector<std::string>{tr(STR_FINISHED_HERE), tr(STR_FINISHED_ELSEWHERE)}, 0),
+             [this, book, finished](const ActivityResult& result) {
+               const auto* choice = result.isCancelled ? nullptr : std::get_if<OptionSelectionResult>(&result.data);
+               if (!choice) {
+                 reloadAfterBookAction();
+                 return;
+               }
+               if (choice->index == 1) {
+                 if (BookRatings::setReadElsewhere(book.title, true)) {
+                   finished(true, tr(STR_MARKED_READ_ELSEWHERE));
+                 } else {
+                   reloadAfterBookAction();
+                 }
+                 return;
+               }
+               bool completed = false;
+               if (BookActions::toggleBookCompleted(book.path, book.title, completed)) {
+                 finished(completed, tr(STR_MARKED_FINISHED));
+               } else {
+                 reloadAfterBookAction();
+               }
+             });
+}
+
 void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool ignoreInitialConfirmRelease) {
   RecentBook book;
   if (!readBook(static_cast<int>(bookIndex), book)) return;
@@ -1683,6 +1793,16 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
       BookActions::buildBookActionItems(book.path, /*includeRemoveFromRecents=*/isRecent);
   if (BookActions::canSendNearby(book.path)) {
     items.push_back({FileBrowserAction::SendNearby, StrId::STR_SEND_NEARBY_BOOK});
+  }
+  // A book read on another device counts as finished here too, so the menu offers to undo it.
+  if (BookRatings::readElsewhere(book.title)) {
+    for (auto& item : items) {
+      if (item.action == FileBrowserAction::ToggleCompleted) item.labelId = StrId::STR_MARK_UNFINISHED;
+    }
+  }
+  // Rating books read elsewhere (moved over from another reader) is how MiniMux learns their taste.
+  if (FsHelpers::hasEpubExtension(book.path) || FsHelpers::hasXtcExtension(book.path)) {
+    items.push_back({FileBrowserAction::RateBook, StrId::STR_RATE_THIS_BOOK, ratingLabel(book.title)});
   }
 
   openDialog(makeUniqueNoThrow<FileBrowserActionActivity>(renderer, mappedInput, book.title, std::move(items),
@@ -1780,15 +1900,12 @@ void LibraryActivity::showBookActionMenu(const size_t bookIndex, const bool igno
                                 reloadAfterBookAction();
                               });
                    return;
-                 case FileBrowserAction::ToggleCompleted: {
-                   bool completed = false;
-                   if (BookActions::toggleBookCompleted(book.path, book.title, completed)) {
-                     BookActions::drawToast(renderer, completed ? tr(STR_MARKED_FINISHED) : tr(STR_MARKED_UNFINISHED));
-                     delay(1000);
-                   }
-                   reloadAfterBookAction();
+                 case FileBrowserAction::ToggleCompleted:
+                   toggleFinished(book);
                    return;
-                 }
+                 case FileBrowserAction::RateBook:
+                   openRateBook(book);
+                   return;
                  case FileBrowserAction::EpubRenderMode: {
                    const uint8_t currentIndex =
                        BookActions::epubRenderModeDisplayIndex(EpubReaderActivity::loadBookRenderMode(book.path));

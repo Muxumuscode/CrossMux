@@ -1,5 +1,6 @@
 #include "AskMiniActivity.h"
 
+#include <ArduinoJson.h>
 #include <GfxRenderer.h>
 #include <I18n.h>
 #include <KOReaderSyncClient.h>
@@ -30,6 +31,7 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "minimux/AskMini.h"
+#include "minimux/LibrarySync.h"
 #include "network/WifiUtils.h"
 
 namespace {
@@ -256,6 +258,8 @@ void AskMiniActivity::ask() {
   // the TLS client's hostname lookup would run that query's callback on this task and assert inside lwIP
   // (sys_untimeout, 2026-12-23). Pause the clock sync for the request and restart it after.
   trustedtime::stopSync();
+  // "What should I read next?" needs the library as it is now: sync it before asking.
+  if (!libraryDone && label == tr(STR_ASK_MINI_READ_NEXT)) syncLibraryNow();
   const unsigned long started = millis();
   int status = -1;
   std::string body;
@@ -274,6 +278,7 @@ void AskMiniActivity::ask() {
       http->addHeader("Content-Type", "application/json");
       http->addHeader("Accept", "application/json");
       http->addHeader(config.header, config.token);
+      http->addHeader("x-pod-device", "crossmux-t5");  // the brain's cost log groups questions by device
       status = http->POST(request);
       body = http->getString();
     } else {
@@ -281,7 +286,7 @@ void AskMiniActivity::ask() {
     }
     if (status <= 0) http.reset();  // never reuse a connection that failed
   }
-  trustedtime::startSync();
+  if (libraryDone) trustedtime::startSync();  // else the library sync still uses the connection; it restarts it
   LOG_INF("ASK", "POST %u bytes -> HTTP %d, %u bytes in %lu ms (free=%u)", static_cast<unsigned>(request.size()),
           status, static_cast<unsigned>(body.size()), millis() - started, ESP.getFreeHeap());
 
@@ -296,6 +301,25 @@ void AskMiniActivity::ask() {
     return;
   }
   answer = reply.text;
+  costLine.clear();
+  {
+    // What this answer cost and today's running total (answers plus the memory step), so a costly setting shows.
+    JsonDocument filter;
+    filter["cost"] = true;
+    filter["totals"]["day"]["usd"] = true;
+    JsonDocument doc;
+    if (!deserializeJson(doc, body, DeserializationOption::Filter(filter)) && !doc["cost"].isNull()) {
+      const double cost = doc["cost"] | 0.0;
+      const double today = doc["totals"]["day"]["usd"] | -1.0;
+      char line[48];
+      if (today >= 0) {
+        snprintf(line, sizeof(line), "$%.4f (today $%.2f)", cost, today);
+      } else {
+        snprintf(line, sizeof(line), "$%.4f", cost);
+      }
+      costLine = line;
+    }
+  }
   if (!AskMini::saveAnswer(label, answer)) LOG_ERR("ASK", "Could not keep the answer on SD");
   {
     RenderLock lock(*this);
@@ -495,6 +519,10 @@ AskMiniActivity::~AskMiniActivity() = default;
 
 void AskMiniActivity::onExit() {
   Activity::onExit();
+  if (library) {
+    library->finish();  // a sync cut short by Back keeps what was sent; the rest goes next time
+    library.reset();
+  }
   if (http) {
     http->end();
     http.reset();
@@ -510,7 +538,83 @@ void AskMiniActivity::onExit() {
   }
 }
 
+// One POST /library on the open connection. The brain URL in minimux.json ends in /ask; /library sits beside it.
+bool AskMiniActivity::postLibrary(const std::string& body) {
+  AskMini::Config config;
+  if (!AskMini::loadConfig(config)) return false;
+  std::string url = config.url;
+  const size_t at = url.rfind("/ask");
+  if (at == std::string::npos || at + 4 != url.size()) {
+    LOG_ERR("LIB", "Brain URL does not end in /ask; library not synced");
+    return false;
+  }
+  url.replace(at, 4, "/library");
+  if (!http) http = makeUniqueNoThrow<freeink::SecureHttpClient>();
+  if (!http) return false;
+  http->setInsecure();
+  http->setTimeout(REQUEST_TIMEOUT_MS);
+  if (!http->begin(url)) return false;
+  http->addHeader("Content-Type", "application/json");
+  http->addHeader(config.header, config.token);
+  trustedtime::stopSync();  // see ask(): no background SNTP lookup while this task resolves hosts
+  const int status = http->POST(body);
+  const std::string reply = http->getString();
+  LOG_INF("LIB", "POST /library %u bytes -> HTTP %d %s", static_cast<unsigned>(body.size()), status,
+          reply.substr(0, 80).c_str());
+  if (status <= 0) http.reset();
+  return status == 200;
+}
+
+void AskMiniActivity::endLibrarySync() {
+  if (library) library->finish();
+  library.reset();
+  libraryDone = true;
+  trustedtime::startSync();
+}
+
+// The whole sync in one go, with its own status screen (before "What should I read next?").
+void AskMiniActivity::syncLibraryNow() {
+  {
+    RenderLock lock(*this);
+    state = State::Syncing;
+  }
+  requestUpdateAndWait();
+  while (!libraryDone) syncLibraryStep();
+  {
+    RenderLock lock(*this);
+    state = State::Asking;
+  }
+  requestUpdate();
+}
+
+// A few books per call, so the answer screen stays responsive while the sync runs after it.
+void AskMiniActivity::syncLibraryStep() {
+  if (libraryDone || !hasActiveStationWifiConnection()) {
+    if (!libraryDone) endLibrarySync();
+    return;
+  }
+  if (!library) {
+    library = makeUniqueNoThrow<minimux::LibrarySync>();
+    if (!library || !library->begin()) {
+      library.reset();
+      libraryDone = true;
+      trustedtime::startSync();
+      return;
+    }
+  }
+  library->walk(8);
+  if (library->hasBatch()) {
+    if (!postLibrary(library->takeBatch())) {
+      endLibrarySync();  // what was not sent goes next time
+      return;
+    }
+    library->sent();
+  }
+  if (!library->walking() && !library->hasBatch()) endLibrarySync();
+}
+
 void AskMiniActivity::loop() {
+  if (state == State::Answer && mode == Mode::Network && !libraryDone) syncLibraryStep();
   if (state == State::Joining) {
     if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
       leave();
@@ -519,7 +623,8 @@ void AskMiniActivity::loop() {
     pollQuickJoin();
     return;
   }
-  if (state == State::Starting || state == State::Connecting || state == State::Asking) return;
+  if (state == State::Starting || state == State::Connecting || state == State::Syncing || state == State::Asking)
+    return;
 
   if (renderer.getScreenWidth() != layoutWidth || renderer.getScreenHeight() != layoutHeight) {
     {
@@ -578,8 +683,11 @@ void AskMiniActivity::render(RenderLock&&) {
     GUI.drawHeader(renderer, header, tr(STR_ASK_MINI));
   }
 
-  if (state == State::Starting || state == State::Joining || state == State::Connecting || state == State::Asking) {
-    const char* text = state == State::Asking ? tr(STR_ASK_MINI_ASKING) : tr(STR_CONNECTING);
+  if (state == State::Starting || state == State::Joining || state == State::Connecting || state == State::Syncing ||
+      state == State::Asking) {
+    const char* text = state == State::Asking    ? tr(STR_ASK_MINI_ASKING)
+                       : state == State::Syncing ? tr(STR_ASK_MINI_SYNCING)
+                                                 : tr(STR_CONNECTING);
     const int faceSize = std::min(safe.width, safe.height) / 3;
     const int faceY = safe.y + safe.height / 2 - faceSize - metrics.verticalSpacing;
     drawMiniMuxFace(renderer, safe.x + (safe.width - faceSize) / 2, faceY, faceSize, MiniMuxMood::Thinking);
@@ -609,6 +717,12 @@ void AskMiniActivity::render(RenderLock&&) {
     const int faceSize = more.height;
     drawMiniMuxFace(renderer, safe.x + (safe.width - faceSize) / 2, more.y, faceSize,
                     state == State::Failed ? MiniMuxMood::Error : MiniMuxMood::Answer);
+    // the cost, right of the face
+    if (state == State::Answer && !costLine.empty()) {
+      const int costY = more.y + (more.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
+      renderer.drawText(UI_10_FONT_ID, safe.x + (safe.width + faceSize) / 2 + metrics.contentSidePadding, costY,
+                        costLine.c_str());
+    }
   }
   if (mappedInput.hasTouch()) {
     renderer.drawRect(more.x, more.y, more.width, more.height, true);

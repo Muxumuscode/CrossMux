@@ -16,6 +16,7 @@ namespace AskMini {
 // Written by hand or from a computer; never part of the repository. Example:
 //   { "url": "https://brain.example.workers.dev/ask", "token": "<device token>",
 //     "header": "X-Device-Token", "lang": "en" }
+// "sleep_sync": false turns off the library sync at sleep (minimux/SleepSync.h).
 constexpr char CONFIG_PATH[] = "/.crossmux/minimux.json";
 constexpr char DIR_PATH[] = "/.crossmux/ask";
 constexpr char REQUEST_PATH[] = "/.crossmux/ask/request.json";
@@ -35,6 +36,7 @@ struct Config {
   std::string token;
   std::string header = "X-Device-Token";
   bool spanish = false;
+  bool sleepSync = true;  // send changed books to MiniMux at sleep
   bool valid() const { return !url.empty() && !token.empty(); }
 };
 bool loadConfig(Config& out);

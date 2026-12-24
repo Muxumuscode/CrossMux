@@ -338,6 +338,7 @@ class EpubReaderActivity final : public Activity {
   // Tracks whether this book is currently removed from Recent Books by the
   // removeReadBooksFromRecents feature (set at End-of-Book, cleared if paged back in).
   bool recentsEntryRemoved = false;
+  bool ratePromptChecked = false;  // the end-of-book "How was this book?" looked at once per session
   // Set when the reader is left at end-of-book and SETTINGS.moveFinishedToReadFolder is on.
   // Consumed in onExit() to relocate the finished book into /Read/.
   bool pendingReadFolderMove = false;
@@ -555,6 +556,7 @@ class EpubReaderActivity final : public Activity {
   // CrossMux Ask Mini: picker, then the request and the restart into its network boot.
   // `preset` is a minimux::Preset value; `typed` is the keyboard question.
   void openAskMini();
+  void openRateBook();
   void sendAskMini(uint8_t preset, const std::string& typed, const std::string& label);
   // Opens the reader menu for the current position (short-press Confirm)
   void openReaderMenu();

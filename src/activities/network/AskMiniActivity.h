@@ -13,6 +13,9 @@ struct Rect;
 namespace freeink {
 class SecureHttpClient;
 }
+namespace minimux {
+class LibrarySync;
+}
 
 // Ask Mini (MiniMux reading companion). Three ways in:
 // - Handoff: a one-shot screen the reader or Home replaces itself with, so ActivityManager runs their onExit()
@@ -35,15 +38,16 @@ class AskMiniActivity final : public Activity {
   bool preventAutoSleep() override { return state == State::Joining || state == State::Asking; }
 
  private:
-  enum class State : uint8_t { Starting, Joining, Connecting, Asking, Answer, Failed };
+  enum class State : uint8_t { Starting, Joining, Connecting, Syncing, Asking, Answer, Failed };
   const Mode mode;
   const uint32_t origin;
   State state = State::Starting;
   bool wifiActivated = false;
   bool restartArmed = false;
-  std::string label;    // the question as shown above the answer
-  std::string request;  // JSON body, loaded from SD
-  std::string answer;   // reply text, or the error text in Failed
+  std::string label;     // the question as shown above the answer
+  std::string request;   // JSON body, loaded from SD
+  std::string answer;    // reply text, or the error text in Failed
+  std::string costLine;  // under the answer: what it cost and today's total, from the brain's reply
   std::vector<std::string> lines;
   size_t labelLineCount = 0;  // the first lines, drawn bold
   std::vector<std::vector<std::string>> pages;
@@ -62,10 +66,18 @@ class AskMiniActivity final : public Activity {
   bool joinUsedBssid = false;     // Joining: the remembered access point and channel were used
   // Kept open on the network boot so "Ask more" skips the TLS handshake.
   std::unique_ptr<freeink::SecureHttpClient> http;
+  // Library sync (minimux/LibrarySync.h): once per network boot, after the answer or, for "What should I read
+  // next?", before the question.
+  std::unique_ptr<minimux::LibrarySync> library;
+  bool libraryDone = false;
 
   void fail(std::string message);
   void connect();
   bool startQuickJoin();
+  void syncLibraryNow();
+  void syncLibraryStep();
+  bool postLibrary(const std::string& body);
+  void endLibrarySync();
   void pollQuickJoin();
   void openWifiScreen();
   void ask();

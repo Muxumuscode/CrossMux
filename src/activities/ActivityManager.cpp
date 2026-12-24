@@ -45,6 +45,7 @@
 #include "home/HomeActivity.h"
 #include "home/RecentBookProgress.h"
 #include "library/LibraryActivity.h"
+#include "minimux/SleepSync.h"
 #include "network/CrossPointWebServerActivity.h"
 #include "network/NearbyBookTransferActivity.h"
 #include "network/NearbyStatsSyncActivity.h"
@@ -1192,6 +1193,7 @@ void ActivityManager::previewSleepScreen() {
 bool ActivityManager::goToSleep(bool fromTimeout) {
   // Hold the visible page steady from the first sleep indication through reader saves.
   RenderLock lock;
+  const std::string sleepBookPath = getCurrentBookPath();
   const bool readerPage = canSnapshotForSleepOverlay();
   const bool quickResume = SETTINGS.usesQuickResumeSleep(fromTimeout);
   auto sleepActivity = makeUniqueNoThrow<SleepActivity>(renderer, mappedInput, readerPage, getCurrentBookPath(),
@@ -1229,6 +1231,8 @@ bool ActivityManager::goToSleep(bool fromTimeout) {
   currentActivity = std::move(sleepActivity);
   if (sleepScreen && !earlyMoon && !renderBeforeExit) sleepScreen->onEnter();
   if (deliverAfterScreen) pluginevents::deliverSleepEvents();
+  // After the plugins, so it can use the Wi-Fi they opened; the reader has saved and the sleep screen is up.
+  minimux::SleepSync::run(sleepBookPath);
   return sleepScreen && sleepScreen->hasMonochromeFrame();
 }
 

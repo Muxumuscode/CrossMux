@@ -302,7 +302,17 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
 // Dashboard's Home dock: the swipe-up menu's entries plus Settings, so every
 // screen reachable by a Home gesture also has a visible icon.
 HomeMenuEntries buildDashboardDockItems(bool hasPlugins, bool hasReadingStats, bool hasBookmarks, bool hasClippings) {
-  HomeMenuEntries items = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+  // Both Library and Browse Files get a button: the swap setting only picks which one the side swipe opens, so
+  // neither is reachable by gesture alone (2026-12-24).
+  const HomeMenuEntries minimal = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+  HomeMenuEntries items;
+  items.push({tr(STR_LIBRARY), Library, HomeMenuAction::Library});
+  items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
+  for (int i = 0; i < minimal.size(); ++i) {
+    if (minimal[i].action != HomeMenuAction::Library && minimal[i].action != HomeMenuAction::BrowseFiles) {
+      items.push(minimal[i]);
+    }
+  }
   items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
   return items;
 }
@@ -2522,8 +2532,9 @@ void HomeActivity::onAskMiniOpen() {
     return;
   }
   std::vector<std::string> options;
-  options.reserve(2);
+  options.reserve(3);
   options.emplace_back(tr(STR_ASK_MINI_TYPE));
+  options.emplace_back(tr(STR_ASK_MINI_READ_NEXT));
   options.emplace_back(tr(STR_ASK_MINI_LAST_ANSWER));
   auto picker = makeUniqueNoThrow<OptionSelectionActivity>(renderer, mappedInput, "AskMini", StrId::STR_ASK_MINI,
                                                            std::move(options), 0, false, mappedInput.hasTouch());
@@ -2538,6 +2549,26 @@ void HomeActivity::onAskMiniOpen() {
       return;
     }
     if (choice->index == 1) {
+      // From the library: the network boot syncs it first, then asks (AskMiniActivity).
+      minimux::Question question;
+      question.text = tr(STR_ASK_MINI_READ_NEXT_QUESTION);
+      AskMini::clearLook();
+      if (!AskMini::saveRequest(question, nullptr, tr(STR_ASK_MINI_READ_NEXT))) {
+        BookActions::drawToast(renderer, tr(STR_ASK_MINI_SAVE_FAILED));
+        delay(1800);
+        requestUpdate();
+        return;
+      }
+      auto handoff =
+          makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInput, AskMiniActivity::Mode::Handoff, AskMini::FROM_HOME);
+      if (handoff) {
+        activityManager.replaceActivity(std::move(handoff));
+      } else {
+        requestUpdate();
+      }
+      return;
+    }
+    if (choice->index == 2) {
       auto last = makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInput, AskMiniActivity::Mode::LastAnswer,
                                                      AskMini::FROM_HOME);
       if (last) {

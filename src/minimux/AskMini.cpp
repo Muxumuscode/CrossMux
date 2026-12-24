@@ -82,6 +82,7 @@ bool loadConfig(Config& out) {
   if (header[0]) out.header = header;
   const std::string lang = doc["lang"] | "en";
   out.spanish = lang.rfind("es", 0) == 0;
+  out.sleepSync = doc["sleep_sync"] | true;
   if (!out.url.empty() && out.url.find("/ask") == std::string::npos) {
     if (out.url.back() == '/') out.url.pop_back();
     out.url += "/ask";

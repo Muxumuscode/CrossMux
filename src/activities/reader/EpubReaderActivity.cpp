@@ -67,6 +67,7 @@
 #include "ProgressMapper.h"
 #include "QrDisplayActivity.h"
 #include "QuickActions.h"
+#include "RateBookActivity.h"
 #include "ReaderFontLoading.h"
 #include "ReaderRefreshScope.h"
 #include "ReaderRuling.h"
@@ -93,6 +94,7 @@
 #include "clippings/ClippingsManager.h"
 #include "components/UITheme.h"
 #include "minimux/AskMini.h"
+#include "minimux/BookRatings.h"
 #if CROSSINK_APP_CAP_TOUCH
 #include "components/TouchHeaderBackButton.h"
 #endif
@@ -3659,6 +3661,18 @@ void EpubReaderActivity::loop() {
     pendingReadFolderMove = false;
   }
 
+  // The first time the end is reached, MiniMux asks how the book was (once per book: the rating file keeps that it
+  // asked). Only with Ask MiniMux set up: the reaction is for its recommendations.
+  if (atEndOfBook && !ratePromptChecked) {
+    ratePromptChecked = true;
+    BookRatings::Rating rating;
+    if (AskMini::isConfigured() &&
+        !(BookRatings::load(BookRatings::bookId(epub->getTitle()), rating) && rating.asked)) {
+      openRateBook();
+      return;
+    }
+  }
+
   // The suggestion menu owns Confirm/Back/navigation before automatic page
   // turning and reader shortcuts. This keeps a hold from placing a bookmark
   // or opening dictionary selection behind the menu.
@@ -4178,12 +4192,14 @@ void EpubReaderActivity::openAskMini() {
   }
   // The order matches the minimux::Preset values after None; the last row opens the keyboard.
   static constexpr uint8_t TYPE_ROW = 3;
+  static constexpr uint8_t RATE_ROW = 4;
   std::vector<std::string> options;
-  options.reserve(4);
+  options.reserve(5);
   options.emplace_back(tr(STR_ASK_MINI_GOING_ON));
   options.emplace_back(tr(STR_ASK_MINI_EXPLAIN));
   options.emplace_back(tr(STR_ASK_MINI_CHARACTERS));
   options.emplace_back(tr(STR_ASK_MINI_TYPE));
+  options.emplace_back(tr(STR_RATE_THIS_BOOK));
   auto picker = makeUniqueNoThrow<OptionSelectionActivity>(renderer, mappedInput, "AskMini", StrId::STR_ASK_MINI,
                                                            options, 0, true, mappedInput.hasTouchHardware());
   if (!picker) {
@@ -4193,6 +4209,10 @@ void EpubReaderActivity::openAskMini() {
   }
   startActivityForResult(std::move(picker), [this, options](const ActivityResult& result) {
     const auto* choice = result.isCancelled ? nullptr : std::get_if<OptionSelectionResult>(&result.data);
+    if (choice && choice->index == RATE_ROW) {
+      openRateBook();
+      return;
+    }
     if (!choice || choice->index > TYPE_ROW) {
       requestUpdate();
       return;
@@ -4216,6 +4236,16 @@ void EpubReaderActivity::openAskMini() {
       sendAskMini(static_cast<uint8_t>(minimux::Preset::None), text->text, text->text);
     });
   });
+}
+
+void EpubReaderActivity::openRateBook() {
+  if (!epub) return;
+  auto rate = makeUniqueNoThrow<RateBookActivity>(renderer, mappedInput, epub->getTitle(), epub->getAuthor(), true);
+  if (!rate) {
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(rate), [this](const ActivityResult&) { requestUpdate(); });
 }
 
 void EpubReaderActivity::sendAskMini(const uint8_t preset, const std::string& typed, const std::string& label) {
