@@ -43,6 +43,8 @@ TouchActionButtons::Layout promptActionLayout(const Rect& screen, const ThemeMet
 #ifndef SIMULATOR
 uint8_t sLastStaDisconnectReason = 0;
 bool sConnectionAttemptLoggingActive = false;
+// Set when the router accepted the station this attempt; DHCP may still be running.
+volatile bool sStaAssociated = false;
 bool sWifiEventLoggingRegistered = false;
 #endif
 
@@ -65,6 +67,8 @@ std::string getDisplayMacAddress() {
 
 #ifndef SIMULATOR
 void logWifiStationEvent(WiFiEvent_t event, WiFiEventInfo_t info) {
+  if (event == ARDUINO_EVENT_WIFI_STA_CONNECTED) sStaAssociated = true;
+  if (event == ARDUINO_EVENT_WIFI_STA_DISCONNECTED) sStaAssociated = false;
   if (!sConnectionAttemptLoggingActive) {
     return;
   }
@@ -692,6 +696,7 @@ void WifiSelectionActivity::attemptConnection() {
 #ifndef SIMULATOR
   sLastStaDisconnectReason = 0;
   sConnectionAttemptLoggingActive = true;
+  sStaAssociated = false;
 #endif
 
   // Scan all channels so networks with multiple APs use the strongest matching
@@ -827,7 +832,12 @@ void WifiSelectionActivity::checkConnectionStatus() {
   }
 
   // Check for timeout
-  const unsigned long timeoutMs = autoConnecting ? AUTO_CONNECTION_TIMEOUT_MS : CONNECTION_TIMEOUT_MS;
+  unsigned long timeoutMs = autoConnecting ? AUTO_CONNECTION_TIMEOUT_MS : CONNECTION_TIMEOUT_MS;
+#ifndef SIMULATOR
+  // Joined but still waiting for an address: a slow DHCP is not a failed network. Cutting it off here cost a
+  // scan and a second join (about 7 s on 2026-12-23).
+  if (sStaAssociated) timeoutMs = std::max(timeoutMs, CONNECTION_TIMEOUT_MS);
+#endif
   if (millis() - connectionStartTime > timeoutMs) {
     WiFi.disconnect();
     connectionError = tr(STR_ERROR_CONNECTION_TIMEOUT);

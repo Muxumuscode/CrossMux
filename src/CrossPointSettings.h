@@ -299,6 +299,8 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     SELECT_CHAPTER = 38,
     ROTATE_FLIP = 39,
     TOGGLE_PAGE_TURN_GESTURES = 40,
+    // CrossMux: open Ask MiniMux (the reading companion's picker in a book, its menu elsewhere).
+    ASK_MINIMUX = 41,
     SHORT_PWRBTN_COUNT
   };
 
@@ -343,6 +345,7 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     CHORD_SELECT_CHAPTER = 34,
     CHORD_ROTATE_FLIP = 35,
     CHORD_TOGGLE_PAGE_TURN_GESTURES = 36,
+    CHORD_ASK_MINIMUX = 37,
     POWER_CHORD_ACTION_COUNT
   };
 

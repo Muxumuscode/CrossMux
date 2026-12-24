@@ -21,6 +21,10 @@ constexpr char DIR_PATH[] = "/.crossmux/ask";
 constexpr char REQUEST_PATH[] = "/.crossmux/ask/request.json";
 constexpr char LABEL_PATH[] = "/.crossmux/ask/question.txt";
 constexpr char ANSWER_PATH[] = "/.crossmux/ask/answer.txt";
+constexpr char LOOK_PATH[] = "/.crossmux/ask/look.json";
+
+// Set by the Ask MiniMux shortcut outside the reader and Home; Home opens Ask MiniMux on its next loop.
+inline bool openOnNextHome = false;
 
 // Network boot payload: where Back returns to.
 constexpr uint32_t FROM_HOME = 0;
@@ -43,6 +47,41 @@ std::string collectPassage(Section& section, int page);
 // Writes the request body and the label shown above the answer. False when the SD write failed.
 bool saveRequest(const minimux::Question& question, const minimux::ReadingContext* reading, const std::string& label);
 bool loadRequest(std::string& body, std::string& label);
+// Writes a ready request body (a follow-up) and its label.
+bool saveRequestBody(const std::string& body, const std::string& label);
+
+// A typed follow-up to the request in `body`: the same book and passage, the new words as the question, no preset.
+// The brain keeps the recent exchanges, so the follow-up reads as part of the same conversation. False when `body`
+// is not a request this firmware wrote.
+bool makeFollowUp(std::string& body, const std::string& typed);
+
+// The book's text look (font, size, line height, side margin), so the answer reads like the book it was asked
+// from. The reader saves it with the question (per-book settings included); a question from Home has none and
+// the answer uses the global reader settings.
+struct Look {
+  uint8_t fontFamily = 0;
+  std::string sdFont;  // empty: a built-in font
+  uint8_t pointSize = 0;
+  uint8_t lineHeightPercent = 100;
+  uint8_t marginHorizontal = 0;
+  uint8_t paragraphAlignment = 0;  // CrossPointSettings::PARAGRAPH_ALIGNMENT
+};
+Look currentLook();  // from the active settings
+bool saveLook(const Look& look);
+bool loadLook(Look& look);  // false (and `look` unchanged) when there is none
+void clearLook();
+
+// Applies a look to SETTINGS for its lifetime, then puts the saved values back.
+class ScopedLook {
+ public:
+  explicit ScopedLook(const Look& look);
+  ~ScopedLook();
+  ScopedLook(const ScopedLook&) = delete;
+  ScopedLook& operator=(const ScopedLook&) = delete;
+
+ private:
+  Look saved_;
+};
 
 bool saveAnswer(const std::string& label, const std::string& text);
 bool loadAnswer(std::string& label, std::string& text);

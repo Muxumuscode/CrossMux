@@ -7,7 +7,10 @@
 #include <Logging.h>
 
 #include <algorithm>
+#include <cstring>
 #include <vector>
+
+#include "CrossPointSettings.h"
 
 namespace AskMini {
 namespace {
@@ -132,6 +135,10 @@ bool saveRequest(const minimux::Question& question, const minimux::ReadingContex
   return writeText(REQUEST_PATH, body) && writeText(LABEL_PATH, label);
 }
 
+bool saveRequestBody(const std::string& body, const std::string& label) {
+  return writeText(REQUEST_PATH, body) && writeText(LABEL_PATH, label);
+}
+
 bool loadRequest(std::string& body, std::string& label) {
   body.clear();
   label.clear();
@@ -139,6 +146,80 @@ bool loadRequest(std::string& body, std::string& label) {
   if (Storage.exists(LABEL_PATH)) Storage.readFileToString("ASK", LABEL_PATH, LABEL_CAP, label);
   return !body.empty();
 }
+
+bool makeFollowUp(std::string& body, const std::string& typed) {
+  JsonDocument doc;
+  if (deserializeJson(doc, body) != DeserializationError::Ok || !doc.is<JsonObject>()) {
+    LOG_ERR("ASK", "Saved request is not valid JSON");
+    return false;
+  }
+  doc["text"] = typed;
+  doc.remove("audio");
+  if (doc["reading"].is<JsonObject>()) doc["reading"].remove("preset");
+  std::string out;
+  serializeJson(doc, out);
+  body = std::move(out);
+  return !body.empty();
+}
+
+Look currentLook() {
+  Look look;
+  look.fontFamily = SETTINGS.fontFamily;
+  look.sdFont = SETTINGS.sdFontFamilyName;
+  look.pointSize = SETTINGS.readerFontPointSize;
+  look.lineHeightPercent = SETTINGS.lineHeightPercent;
+  look.marginHorizontal = SETTINGS.screenMarginHorizontal;
+  look.paragraphAlignment = SETTINGS.paragraphAlignment;
+  return look;
+}
+
+bool saveLook(const Look& look) {
+  JsonDocument doc;
+  doc["fontFamily"] = look.fontFamily;
+  doc["sdFont"] = look.sdFont;
+  doc["pointSize"] = look.pointSize;
+  doc["lineHeightPercent"] = look.lineHeightPercent;
+  doc["marginHorizontal"] = look.marginHorizontal;
+  doc["paragraphAlignment"] = look.paragraphAlignment;
+  std::string out;
+  serializeJson(doc, out);
+  return writeText(LOOK_PATH, out);
+}
+
+bool loadLook(Look& look) {
+  std::string raw;
+  if (!Storage.exists(LOOK_PATH) || !Storage.readFileToString("ASK", LOOK_PATH, CONFIG_CAP, raw)) return false;
+  JsonDocument doc;
+  if (deserializeJson(doc, raw) != DeserializationError::Ok) return false;
+  const uint8_t pointSize = doc["pointSize"] | 0;
+  if (pointSize == 0) return false;
+  look.fontFamily = doc["fontFamily"] | look.fontFamily;
+  look.sdFont = doc["sdFont"] | "";
+  look.pointSize = pointSize;
+  look.lineHeightPercent = doc["lineHeightPercent"] | look.lineHeightPercent;
+  look.marginHorizontal = doc["marginHorizontal"] | look.marginHorizontal;
+  look.paragraphAlignment = doc["paragraphAlignment"] | look.paragraphAlignment;
+  return true;
+}
+
+void clearLook() {
+  if (Storage.exists(LOOK_PATH)) Storage.remove(LOOK_PATH);
+}
+
+namespace {
+void applyLook(const Look& look) {
+  SETTINGS.fontFamily = look.fontFamily;
+  strncpy(SETTINGS.sdFontFamilyName, look.sdFont.c_str(), sizeof(SETTINGS.sdFontFamilyName) - 1);
+  SETTINGS.sdFontFamilyName[sizeof(SETTINGS.sdFontFamilyName) - 1] = '\0';
+  SETTINGS.readerFontPointSize = look.pointSize;
+  SETTINGS.lineHeightPercent = look.lineHeightPercent;
+  SETTINGS.screenMarginHorizontal = look.marginHorizontal;
+  SETTINGS.paragraphAlignment = look.paragraphAlignment;
+}
+}  // namespace
+
+ScopedLook::ScopedLook(const Look& look) : saved_(currentLook()) { applyLook(look); }
+ScopedLook::~ScopedLook() { applyLook(saved_); }
 
 bool saveAnswer(const std::string& label, const std::string& text) {
   // The label goes first, on its own line, so one file keeps both for "Last answer".

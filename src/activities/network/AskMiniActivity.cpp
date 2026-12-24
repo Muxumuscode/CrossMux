@@ -7,17 +7,25 @@
 #include <Memory.h>
 #include <MiniMux.h>
 #include <SecureHttpClient.h>
+#include <TrustedTime.h>
 #include <WiFi.h>
 
 #include <algorithm>
 #include <cstdio>
+#include <cstring>
+#ifndef SIMULATOR
+#include <esp_attr.h>
+#endif
 
 #include "CrossPointState.h"
 #include "MappedInputManager.h"
 #include "SdCardFontSystem.h"
 #include "SilentRestart.h"
+#include "WifiCredentialStore.h"
 #include "activities/ActivityManager.h"
 #include "activities/network/WifiSelectionActivity.h"
+#include "activities/util/KeyboardEntryActivity.h"
+#include "components/MiniMuxFace.h"
 #include "components/TouchHeaderBackButton.h"
 #include "components/UITheme.h"
 #include "fontIds.h"
@@ -27,7 +35,43 @@
 namespace {
 // The brain answers in a few seconds; a cold Worker plus the model can take much longer.
 constexpr uint32_t REQUEST_TIMEOUT_MS = 60000;
-constexpr int BODY_FONT = UI_12_FONT_ID;
+constexpr int UI_BODY_FONT = UI_12_FONT_ID;
+constexpr size_t FOLLOW_UP_MAX = 300;
+// A direct join to the last network: association plus DHCP usually take 3-5 s; give a slow router time before
+// falling back to the Wi-Fi screen (scan and pick).
+constexpr unsigned long QUICK_JOIN_TIMEOUT_MS = 12000;
+
+// The access point and channel of the last good join. Ask MiniMux reaches the network boot by a software restart,
+// which keeps RTC memory, so the next join can skip the channel scan. Any other reset leaves junk: the magic and
+// the SSID hash reject it.
+struct FastJoin {
+  uint32_t magic;
+  uint32_t ssidHash;
+  uint8_t bssid[6];
+  uint8_t channel;
+};
+constexpr uint32_t FAST_JOIN_MAGIC = 0x4D4A4F49;  // "MJOI"
+#ifndef SIMULATOR
+RTC_NOINIT_ATTR FastJoin fastJoin;
+#else
+FastJoin fastJoin;
+#endif
+
+uint32_t ssidHash(const std::string& ssid) {
+  uint32_t h = 2166136261u;  // FNV-1a
+  for (const char c : ssid) h = (h ^ static_cast<uint8_t>(c)) * 16777619u;
+  return h;
+}
+
+void rememberAccessPoint(const std::string& ssid) {
+  const uint8_t* bssid = WiFi.BSSID();
+  const int32_t channel = WiFi.channel();
+  if (!bssid || channel < 1 || channel > 14) return;
+  fastJoin.ssidHash = ssidHash(ssid);
+  memcpy(fastJoin.bssid, bssid, sizeof(fastJoin.bssid));
+  fastJoin.channel = static_cast<uint8_t>(channel);
+  fastJoin.magic = FAST_JOIN_MAGIC;
+}
 
 void wifiOff() {
   WiFi.disconnect(false);
@@ -82,7 +126,61 @@ void AskMiniActivity::connect() {
     ask();
     return;
   }
-  state = State::Connecting;
+  if (startQuickJoin()) return;
+  openWifiScreen();
+}
+
+// Join the last network straight away, with the remembered access point when there is one, instead of the Wi-Fi
+// screen's scan-then-join (about 2 s of screen setup and a 3 s scan, and a 7 s cut-off that a slow DHCP misses).
+// The Wi-Fi screen stays the fallback.
+bool AskMiniActivity::startQuickJoin() {
+  const std::string ssid = WIFI_STORE.getLastConnectedSsid();
+  if (ssid.empty()) return false;
+  const auto cred = WIFI_STORE.findCredential(ssid);
+  if (!cred) return false;
+  WiFi.persistent(false);
+  if (!WiFi.mode(WIFI_STA)) return false;
+  joinUsedBssid = fastJoin.magic == FAST_JOIN_MAGIC && fastJoin.ssidHash == ssidHash(ssid) && fastJoin.channel >= 1 &&
+                  fastJoin.channel <= 14;
+  const char* password = cred->password.empty() ? nullptr : cred->password.c_str();
+  if (joinUsedBssid) {
+    WiFi.begin(ssid.c_str(), password, fastJoin.channel, fastJoin.bssid);
+  } else {
+    WiFi.begin(ssid.c_str(), password);
+  }
+  LOG_INF("ASK", "Quick join to the last network (remembered access point: %d)", joinUsedBssid);
+  joinStarted = millis();
+  {
+    RenderLock lock(*this);
+    state = State::Joining;
+  }
+  requestUpdate();
+  return true;
+}
+
+void AskMiniActivity::pollQuickJoin() {
+  const wl_status_t status = WiFi.status();
+  const unsigned long elapsed = millis() - joinStarted;
+  if (status == WL_CONNECTED) {
+    LOG_INF("ASK", "Quick join: connected in %lu ms", elapsed);
+    rememberAccessPoint(WIFI_STORE.getLastConnectedSsid());
+    ask();
+    return;
+  }
+  const bool failed = status == WL_CONNECT_FAILED || status == WL_NO_SSID_AVAIL;
+  if (!failed && elapsed < QUICK_JOIN_TIMEOUT_MS) return;
+  LOG_INF("ASK", "Quick join gave up after %lu ms (status %d); opening the Wi-Fi screen", elapsed,
+          static_cast<int>(status));
+  fastJoin.magic = 0;  // the access point may have moved; the Wi-Fi screen scans
+  WiFi.disconnect();
+  openWifiScreen();
+}
+
+void AskMiniActivity::openWifiScreen() {
+  {
+    RenderLock lock(*this);
+    state = State::Connecting;
+  }
   requestUpdate();
   auto wifi = makeUniqueNoThrow<WifiSelectionActivity>(renderer, mappedInput, true, true);
   if (!wifi) {
@@ -94,13 +192,49 @@ void AskMiniActivity::connect() {
       leave();
       return;
     }
+    rememberAccessPoint(WIFI_STORE.getLastConnectedSsid());
     ask();
   });
+}
+
+void AskMiniActivity::loadBookLook() {
+  if (lookLoaded) return;
+  lookLoaded = true;
+  AskMini::Look look = AskMini::currentLook();
+  AskMini::loadLook(look);  // the book's look when asked from a book; the global reader look otherwise
+  float lineScale = 1.0f;
+  {
+    const AskMini::ScopedLook scoped(look);
+    // A missing font makes ensureLoaded() repair and save the settings; never save the borrowed book look.
+    sdFontSystem.setSettingsPersistenceCallback([](void*) {}, nullptr);
+    sdFontSystem.ensureLoaded(renderer);
+    sdFontSystem.setSettingsPersistenceCallback(nullptr, nullptr);
+    bodyFont = SETTINGS.getReaderFontId();
+    lineScale = SETTINGS.getReaderLineCompression();
+    sideMargin = SETTINGS.screenMarginHorizontal;
+    alignment = SETTINGS.paragraphAlignment;
+  }
+  if (bodyFont == 0) bodyFont = UI_BODY_FONT;
+  bodyLineHeight =
+      std::max(1, static_cast<int>(static_cast<float>(renderer.getLineHeight(bodyFont)) * lineScale + 0.5f));
+  LOG_INF("ASK", "Answer look: font %d, line %d px, margin %d", bodyFont, bodyLineHeight, sideMargin);
+}
+
+void AskMiniActivity::releaseBookLook() {
+  if (!lookLoaded) return;
+  lookLoaded = false;
+  bodyFont = 0;
+  if (mode == Mode::Network) {
+    sdFontSystem.releaseForNetwork(renderer);
+  } else {
+    sdFontSystem.ensureLoaded(renderer);  // back to the global reader font for Home
+  }
 }
 
 void AskMiniActivity::ask() {
   {
     RenderLock lock(*this);
+    releaseBookLook();
     state = State::Asking;
   }
   requestUpdateAndWait();
@@ -118,11 +252,17 @@ void AskMiniActivity::ask() {
     return;
   }
 
+  // The Wi-Fi screen starts a background clock sync on connect. Its DNS query is usually still pending here, and
+  // the TLS client's hostname lookup would run that query's callback on this task and assert inside lwIP
+  // (sys_untimeout, 2026-12-23). Pause the clock sync for the request and restart it after.
+  trustedtime::stopSync();
   const unsigned long started = millis();
   int status = -1;
   std::string body;
   {
-    auto http = makeUniqueNoThrow<freeink::SecureHttpClient>();
+    // One client for the whole network boot: a follow-up reuses the open connection (keep-alive) and skips the
+    // TLS handshake. SecureHttpClient reconnects by itself when the server closed it.
+    if (!http) http = makeUniqueNoThrow<freeink::SecureHttpClient>();
     if (!http) {
       fail(tr(STR_MEMORY_ERROR));
       return;
@@ -139,8 +279,9 @@ void AskMiniActivity::ask() {
     } else {
       LOG_ERR("ASK", "Bad brain URL in %s", AskMini::CONFIG_PATH);
     }
-    http->end();
+    if (status <= 0) http.reset();  // never reuse a connection that failed
   }
+  trustedtime::startSync();
   LOG_INF("ASK", "POST %u bytes -> HTTP %d, %u bytes in %lu ms (free=%u)", static_cast<unsigned>(request.size()),
           status, static_cast<unsigned>(body.size()), millis() - started, ESP.getFreeHeap());
 
@@ -181,28 +322,153 @@ void AskMiniActivity::layout() {
   layoutHeight = renderer.getScreenHeight();
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, !mappedInput.hasTouch(), false);
-  const int width = std::max(1, safe.width - 2 * metrics.contentSidePadding);
-  const auto measure = [this](const std::string& s) { return renderer.getTextWidth(BODY_FONT, s.c_str()); };
+  if (mode != Mode::Handoff) loadBookLook();
+  const int font = bodyFont ? bodyFont : UI_BODY_FONT;
+  const int margin = std::max<int>(metrics.contentSidePadding, sideMargin);
+  const int width = std::max(1, safe.width - 2 * margin);
+  const auto measure = [this, font](const std::string& s) { return renderer.getTextWidth(font, s.c_str()); };
 
   lines.clear();
+  lineEnds.clear();
   labelLineCount = 0;
+  // Wrap paragraph by paragraph and remember where each ends: a justified line is stretched to both margins,
+  // except the last line of a paragraph.
+  const auto addText = [&](const std::string& text) {
+    size_t start = 0;
+    while (start <= text.size()) {
+      size_t end = text.find('\n', start);
+      if (end == std::string::npos) end = text.size();
+      auto paragraph = minimux::wrapLines(std::string_view(text).substr(start, end - start), width, measure);
+      if (paragraph.empty()) {
+        lines.emplace_back();
+        lineEnds.push_back(1);
+      }
+      for (size_t k = 0; k < paragraph.size(); ++k) {
+        lines.push_back(std::move(paragraph[k]));
+        lineEnds.push_back(k + 1 == paragraph.size() ? 1 : 0);
+      }
+      start = end + 1;
+    }
+    while (!lines.empty() && lines.back().empty()) {
+      lines.pop_back();
+      lineEnds.pop_back();
+    }
+  };
   if (state == State::Answer && !label.empty()) {
-    lines = minimux::wrapLines(label, width, measure);
+    addText(label);
     labelLineCount = lines.size();
     lines.emplace_back();
+    lineEnds.push_back(1);
   }
-  for (auto& line : minimux::wrapLines(answer, width, measure)) lines.push_back(std::move(line));
+  addText(answer);
 
   const Rect header = mappedInput.hasTouch() ? TouchHeaderBackButton::headerRect(renderer, mappedInput)
                                              : UITheme::getHeaderRect(renderer, metrics.headerHeight, safe);
   const int top = header.y + header.height + metrics.verticalSpacing;
-  const int lineHeight = renderer.getLineHeight(BODY_FONT);
-  // One line is kept for the page indicator.
-  const int bottom = safe.y + safe.height - metrics.verticalSpacing - renderer.getLineHeight(UI_10_FONT_ID);
+  const int lineHeight = bodyLineHeight > 0 && bodyFont ? bodyLineHeight : renderer.getLineHeight(UI_BODY_FONT);
+  // The last row holds the "Ask more" button and the page indicator.
+  const int bottom = askMoreRect().y - metrics.verticalSpacing;
   const size_t perPage = static_cast<size_t>(std::max(1, (bottom - top) / std::max(1, lineHeight)));
   pages = minimux::paginate(lines, perPage);
   if (pages.empty()) pages.emplace_back();
   page = std::min(page, static_cast<int>(pages.size()) - 1);
+}
+
+Rect AskMiniActivity::askMoreRect() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, !mappedInput.hasTouch(), false);
+  const int height = renderer.getLineHeight(UI_12_FONT_ID) + 2 * metrics.verticalSpacing;
+  const int width = renderer.getTextWidth(UI_12_FONT_ID, tr(STR_ASK_MINI_FOLLOW_UP), EpdFontFamily::BOLD) +
+                    4 * metrics.contentSidePadding;
+  return Rect{safe.x + metrics.contentSidePadding, safe.y + safe.height - metrics.verticalSpacing - height, width,
+              height};
+}
+
+void AskMiniActivity::askMore() {
+  auto keyboard =
+      makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_ASK_MINI_FOLLOW_UP), "", FOLLOW_UP_MAX);
+  if (!keyboard) {
+    LOG_ERR("ASK", "Cannot allocate the keyboard");
+    return;
+  }
+  startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
+    const auto* typed = result.isCancelled ? nullptr : std::get_if<KeyboardResult>(&result.data);
+    if (!typed || typed->text.empty()) {
+      requestUpdate(true);
+      return;
+    }
+    sendFollowUp(typed->text);
+  });
+}
+
+void AskMiniActivity::sendFollowUp(const std::string& typed) {
+  // The request of the question just answered: in memory on the network boot, on SD for "Last answer".
+  std::string body = request;
+  if (body.empty()) {
+    std::string savedLabel;
+    if (!AskMini::loadRequest(body, savedLabel)) body = "{}";
+  }
+  if (!AskMini::makeFollowUp(body, typed)) {
+    body = "{}";
+    if (!AskMini::makeFollowUp(body, typed)) {
+      fail(tr(STR_ASK_MINI_SAVE_FAILED));
+      return;
+    }
+  }
+  if (!AskMini::saveRequestBody(body, typed)) LOG_ERR("ASK", "Could not keep the follow-up on SD");
+
+  if (mode == Mode::Network) {
+    request = std::move(body);
+    label = typed;
+    if (hasActiveStationWifiConnection()) {
+      ask();
+    } else {
+      connect();
+    }
+    return;
+  }
+  // "Last answer" has no network: the network boot sends the saved follow-up.
+  restartArmed = silentRestartToNetwork(NetworkBootTarget::ASK_MINI, origin);
+  if (!restartArmed) fail(tr(STR_ASK_MINI_SAVE_FAILED));
+}
+
+void AskMiniActivity::drawLine(const int font, const int x, const int width, const int y, const std::string& text,
+                               const EpdFontFamily::Style style, const bool endsParagraph) const {
+  const bool justify = alignment == CrossPointSettings::JUSTIFIED || alignment == CrossPointSettings::BOOK_STYLE;
+  if (justify && !endsParagraph) {
+    std::vector<std::string> words;
+    size_t start = 0;
+    while (start < text.size()) {
+      size_t end = text.find(' ', start);
+      if (end == std::string::npos) end = text.size();
+      if (end > start) words.emplace_back(text, start, end - start);
+      start = end + 1;
+    }
+    if (words.size() >= 2) {
+      int wordsWidth = 0;
+      for (const auto& word : words) wordsWidth += renderer.getTextWidth(font, word.c_str(), style);
+      const int gaps = static_cast<int>(words.size()) - 1;
+      const int spare = width - wordsWidth;
+      // A line with one long word and a short one would gape: keep those ragged, as the reader does.
+      if (spare > 0 && spare / gaps <= width / 6) {
+        const int gap = spare / gaps;
+        int extra = spare % gaps;
+        int wordX = x;
+        for (const auto& word : words) {
+          renderer.drawText(font, wordX, y, word.c_str(), true, style);
+          wordX += renderer.getTextWidth(font, word.c_str(), style) + gap + (extra > 0 ? 1 : 0);
+          if (extra > 0) --extra;
+        }
+        return;
+      }
+    }
+  }
+  int lineX = x;
+  if (alignment == CrossPointSettings::CENTER_ALIGN || alignment == CrossPointSettings::RIGHT_ALIGN) {
+    const int lineWidth = renderer.getTextWidth(font, text.c_str(), style);
+    lineX += alignment == CrossPointSettings::CENTER_ALIGN ? (width - lineWidth) / 2 : width - lineWidth;
+  }
+  renderer.drawText(font, lineX, y, text.c_str(), true, style);
 }
 
 void AskMiniActivity::nextPage() {
@@ -225,8 +491,15 @@ void AskMiniActivity::leave() {
   finish();
 }
 
+AskMiniActivity::~AskMiniActivity() = default;
+
 void AskMiniActivity::onExit() {
   Activity::onExit();
+  if (http) {
+    http->end();
+    http.reset();
+  }
+  if (mode == Mode::LastAnswer) releaseBookLook();
   if (mode != Mode::Network || restartArmed) return;
   if (wifiActivated) wifiOff();
   // Network boot carries only this screen; go back to where the question was asked.
@@ -238,6 +511,14 @@ void AskMiniActivity::onExit() {
 }
 
 void AskMiniActivity::loop() {
+  if (state == State::Joining) {
+    if (mappedInput.wasPressed(MappedInputManager::Button::Back)) {
+      leave();
+      return;
+    }
+    pollQuickJoin();
+    return;
+  }
   if (state == State::Starting || state == State::Connecting || state == State::Asking) return;
 
   if (renderer.getScreenWidth() != layoutWidth || renderer.getScreenHeight() != layoutHeight) {
@@ -255,6 +536,11 @@ void AskMiniActivity::loop() {
   int x = 0;
   int y = 0;
   if (mappedInput.hasTouch() && mappedInput.wasScreenTapped(x, y)) {
+    const Rect more = askMoreRect();
+    if (x >= more.x && x < more.x + more.width && y >= more.y && y < more.y + more.height) {
+      askMore();
+      return;
+    }
     if (x < renderer.getScreenWidth() / 3) {
       previousPage();
     } else {
@@ -269,6 +555,10 @@ void AskMiniActivity::loop() {
   }
   buttonNavigator.onNextRelease([this] { nextPage(); });
   buttonNavigator.onPreviousRelease([this] { previousPage(); });
+  if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
+    askMore();
+    return;
+  }
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) leave();
 }
 
@@ -288,33 +578,54 @@ void AskMiniActivity::render(RenderLock&&) {
     GUI.drawHeader(renderer, header, tr(STR_ASK_MINI));
   }
 
-  if (state == State::Starting || state == State::Connecting || state == State::Asking) {
+  if (state == State::Starting || state == State::Joining || state == State::Connecting || state == State::Asking) {
     const char* text = state == State::Asking ? tr(STR_ASK_MINI_ASKING) : tr(STR_CONNECTING);
-    renderer.drawCenteredText(UI_12_FONT_ID, safe.y + safe.height / 2, text, true, EpdFontFamily::BOLD);
+    const int faceSize = std::min(safe.width, safe.height) / 3;
+    const int faceY = safe.y + safe.height / 2 - faceSize - metrics.verticalSpacing;
+    drawMiniMuxFace(renderer, safe.x + (safe.width - faceSize) / 2, faceY, faceSize, MiniMuxMood::Thinking);
+    renderer.drawCenteredText(UI_12_FONT_ID, safe.y + safe.height / 2 + metrics.verticalSpacing, text, true,
+                              EpdFontFamily::BOLD);
     renderer.displayBuffer();
     return;
   }
 
-  const int lineHeight = renderer.getLineHeight(BODY_FONT);
+  const int font = bodyFont ? bodyFont : UI_BODY_FONT;
+  const int lineHeight = bodyLineHeight > 0 && bodyFont ? bodyLineHeight : renderer.getLineHeight(UI_BODY_FONT);
+  const int textX = safe.x + std::max<int>(metrics.contentSidePadding, sideMargin);
+  const int textWidth = std::max(1, safe.width - 2 * std::max<int>(metrics.contentSidePadding, sideMargin));
   int y = header.y + header.height + metrics.verticalSpacing;
   const size_t firstIndex = static_cast<size_t>(page) * pages[0].size();
   const auto& current = pages[page];
   for (size_t i = 0; i < current.size(); ++i) {
     const bool bold = firstIndex + i < labelLineCount;
-    renderer.drawText(BODY_FONT, x, y, current[i].c_str(), true, bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR);
+    const size_t index = firstIndex + i;
+    drawLine(font, textX, textWidth, y, current[i], bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR,
+             index >= lineEnds.size() || lineEnds[index] != 0);
     y += lineHeight;
   }
 
+  const Rect more = askMoreRect();
+  {
+    const int faceSize = more.height;
+    drawMiniMuxFace(renderer, safe.x + (safe.width - faceSize) / 2, more.y, faceSize,
+                    state == State::Failed ? MiniMuxMood::Error : MiniMuxMood::Answer);
+  }
+  if (mappedInput.hasTouch()) {
+    renderer.drawRect(more.x, more.y, more.width, more.height, true);
+    const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, tr(STR_ASK_MINI_FOLLOW_UP), EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, more.x + (more.width - textWidth) / 2, more.y + metrics.verticalSpacing,
+                      tr(STR_ASK_MINI_FOLLOW_UP), true, EpdFontFamily::BOLD);
+  }
   if (pages.size() > 1) {
     char indicator[32];
     snprintf(indicator, sizeof(indicator), tr(STR_SYNC_PAGE_TOTAL_FORMAT), page + 1, static_cast<int>(pages.size()));
     const int indicatorWidth = renderer.getTextWidth(UI_10_FONT_ID, indicator);
-    const int footerY = safe.y + safe.height - metrics.verticalSpacing - renderer.getLineHeight(UI_10_FONT_ID);
+    const int footerY = more.y + (more.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
     renderer.drawText(UI_10_FONT_ID, x + width - indicatorWidth, footerY, indicator);
   }
   if (!mappedInput.hasTouch()) {
-    const auto hints =
-        mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), "", tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+    const auto hints = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), tr(STR_ASK_MINI_FOLLOW_UP),
+                                             tr(STR_DIR_UP), tr(STR_DIR_DOWN));
     GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
   }
   renderer.displayBuffer();

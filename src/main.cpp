@@ -140,6 +140,7 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "components/UITheme.h"
 #include "components/icons/tablerFilledIcons.h"
 #include "fontIds.h"
+#include "minimux/AskMini.h"
 #include "network/UsbSerialFileTransfer.h"
 #include "platform/UsbSerialJtagHandoff.h"
 #include "util/PluginBundle.h"
@@ -724,6 +725,15 @@ bool handleGlobalPowerButtonAction(const CrossPointSettings::SHORT_PWRBTN action
     case CrossPointSettings::SHORT_PWRBTN::LIBRARY:
       activityManager.goToLibrary();
       return true;
+#if FREEINK_DEVICE_LILYGO
+    case CrossPointSettings::SHORT_PWRBTN::ASK_MINIMUX:
+      // The reader opens its own picker (it needs the page). Home opens its menu; anywhere else goes Home first.
+      if (activityManager.isReaderActivity()) return false;
+      if (activityManager.handleShortcutAction(action)) return true;
+      AskMini::openOnNextHome = true;
+      activityManager.goHome();
+      return true;
+#endif
     case CrossPointSettings::SHORT_PWRBTN::TOGGLE_FRONTLIGHT: {
       if (!Frontlight.present()) return false;
       const bool lightOn = !Frontlight.isOn();
@@ -847,6 +857,8 @@ CrossPointSettings::SHORT_PWRBTN chordPowerAction(const ButtonShortcutController
       return Power::TOGGLE_FRONTLIGHT;
     case Chord::TogglePageTurnGestures:
       return Power::TOGGLE_PAGE_TURN_GESTURES;
+    case Chord::AskMiniMux:
+      return Power::ASK_MINIMUX;
     case Chord::ToggleTouchscreen:
       return Power::TOGGLE_TOUCHSCREEN;
     default:

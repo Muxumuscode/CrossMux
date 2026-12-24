@@ -258,7 +258,7 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
     items.push({tr(STR_GAMES), UIIcon::Games, HomeMenuAction::Games});
   }
 #if FREEINK_DEVICE_LILYGO
-  items.push({tr(STR_ASK_MINI), Text, HomeMenuAction::AskMini});
+  items.push({tr(STR_ASK_MINI), UIIcon::MiniMux, HomeMenuAction::AskMini});
 #endif
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
@@ -292,7 +292,7 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
     items.push({tr(STR_GAMES), UIIcon::Games, HomeMenuAction::Games});
   }
 #if FREEINK_DEVICE_LILYGO
-  items.push({tr(STR_ASK_MINI), Text, HomeMenuAction::AskMini});
+  items.push({tr(STR_ASK_MINI), UIIcon::MiniMux, HomeMenuAction::AskMini});
 #endif
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
@@ -1396,6 +1396,13 @@ void HomeActivity::preRenderCarouselFrames() {
 
 // cppcheck-suppress checkLevelNormal ; informational: the loop is long, not wrong
 void HomeActivity::loop() {
+#if FREEINK_DEVICE_LILYGO
+  if (AskMini::openOnNextHome) {
+    AskMini::openOnNextHome = false;
+    onAskMiniOpen();
+    return;
+  }
+#endif
   if (quickActionsLongPowerHandled) {
     if (!mappedInput.isPressed(MappedInputManager::Button::Power)) {
       quickActionsLongPowerHandled = false;
@@ -2141,6 +2148,12 @@ void HomeActivity::activateCoverGridSelection() {
 }
 
 bool HomeActivity::handleShortcutAction(const CrossPointSettings::SHORT_PWRBTN action) {
+#if FREEINK_DEVICE_LILYGO
+  if (action == CrossPointSettings::SHORT_PWRBTN::ASK_MINIMUX) {
+    onAskMiniOpen();
+    return true;
+  }
+#endif
   if (action == CrossPointSettings::SHORT_PWRBTN::FILE_BROWSER) {
     onFileBrowserOpen();
     return true;
@@ -2547,6 +2560,7 @@ void HomeActivity::onAskMiniOpen() {
       }
       minimux::Question question;
       question.text = text->text;
+      AskMini::clearLook();  // no book: the answer uses the global reader look
       if (!AskMini::saveRequest(question, nullptr, text->text)) {
         BookActions::drawToast(renderer, tr(STR_ASK_MINI_SAVE_FAILED));
         delay(1800);

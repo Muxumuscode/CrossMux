@@ -241,19 +241,35 @@ move a highlight across the dock. Reader menus still use the reader mapping.
   `games` slot and CrossMux keeps running; anything else is a normal CrossMux
   update. Needs the games partition table (one USB flash, see Parked).
 
-## Ask Mini (MiniMux reading companion)
+## Ask MiniMux (MiniMux reading companion)
 
-Ask Mini sends a question about the book to the owner's MiniMux brain and shows
-the answer. In a book: reader menu > More > **Ask Mini**, then *What's going
+Ask MiniMux sends a question about the book to the owner's MiniMux brain and shows
+the answer. In a book: reader menu > More > **Ask MiniMux**, then *What's going
 on?*, *Explain this page*, *Who are these characters?* or *Type a question*.
-On Home (menu and Dashboard dock): **Ask Mini** for a typed question with no
-book, or the **Last answer**.
+On Home (menu and Dashboard dock): **Ask MiniMux** for a typed question with no
+book, or the **Last answer**. Under any answer, **Ask more** (touch button, or
+Confirm) opens the keyboard for a follow-up about the same book and passage;
+on the network screen it goes out on the same Wi-Fi connection, from *Last answer*
+it restarts into the network boot first.
+
+**Shortcut:** *Ask MiniMux* is an action in every shortcut list (Settings >
+Controls: the BOOT + IO48 combo, the Home key's tap, double tap and long press,
+the BOOT key, and Quick Actions). In a book it opens the picker; anywhere else it
+goes to Home and opens Ask MiniMux there.
+
+**Look:** the answer is set in the book's font, size, line height and side
+margin. The reader saves them with the question (`/.crossmux/ask/look.json`,
+per-book settings included); a question from Home uses the global reader settings.
+The network boot frees SD fonts for TLS, so the font is loaded after the reply and
+freed again before an *Ask more*. The MiniMux face (`src/components/MiniMuxFace.h`,
+drawn in code) is the Home icon, thinks while the brain works, and smiles under
+the answer.
 
 Setup: put `/.crossmux/minimux.json` on the SD card. It is never in git:
 
 ```json
 { "url": "https://<brain>/ask", "token": "<device token>",
-  "header": "X-Device-Token", "lang": "en" }
+  "header": "x-pod-token", "lang": "en" }
 ```
 
 `header` names the token header (default `X-Device-Token`); a `url` without

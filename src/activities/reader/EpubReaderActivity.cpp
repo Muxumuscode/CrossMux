@@ -4219,6 +4219,8 @@ void EpubReaderActivity::openAskMini() {
 }
 
 void EpubReaderActivity::sendAskMini(const uint8_t preset, const std::string& typed, const std::string& label) {
+  // The answer screen uses this book's look (per-book settings are active while it is open).
+  if (!AskMini::saveLook(AskMini::currentLook())) LOG_ERR("ASK", "Could not keep the book look");
   AskMini::Config config;
   if (!AskMini::loadConfig(config)) {
     drawToast(renderer, tr(STR_ASK_MINI_NOT_SET_UP));
@@ -5897,6 +5899,11 @@ bool EpubReaderActivity::handleShortcutAction(const uint8_t rawAction) {
     case CrossPointSettings::SHORT_PWRBTN::CREATE_CLIPPING:
       executeReaderQuickAction(CrossPointSettings::LONG_MENU_CREATE_CLIPPING);
       return true;
+#if FREEINK_DEVICE_LILYGO
+    case CrossPointSettings::SHORT_PWRBTN::ASK_MINIMUX:
+      openAskMini();
+      return true;
+#endif
     case CrossPointSettings::SHORT_PWRBTN::LOOKUP_WORD:
       executeReaderQuickAction(CrossPointSettings::LONG_MENU_LOOKUP_WORD);
       return true;
@@ -5996,6 +6003,11 @@ bool EpubReaderActivity::handleShortcutAction(const CrossPointSettings::SHORT_PW
     case CrossPointSettings::SHORT_PWRBTN::CREATE_CLIPPING:
       executeReaderQuickAction(CrossPointSettings::LONG_MENU_CREATE_CLIPPING);
       return true;
+#if FREEINK_DEVICE_LILYGO
+    case CrossPointSettings::SHORT_PWRBTN::ASK_MINIMUX:
+      openAskMini();
+      return true;
+#endif
     case CrossPointSettings::SHORT_PWRBTN::LOOKUP_WORD:
       executeReaderQuickAction(CrossPointSettings::LONG_MENU_LOOKUP_WORD);
       return true;
@@ -6208,6 +6220,12 @@ bool EpubReaderActivity::executeShortPowerButtonAction() {
       mappedInput.suppressNextPowerConfirmRelease();
       executeReaderQuickAction(CrossPointSettings::LONG_MENU_CREATE_CLIPPING);
       return true;
+#if FREEINK_DEVICE_LILYGO
+    case CrossPointSettings::SHORT_PWRBTN::ASK_MINIMUX:
+      mappedInput.suppressNextPowerConfirmRelease();
+      openAskMini();
+      return true;
+#endif
     case CrossPointSettings::SHORT_PWRBTN::LOOKUP_WORD:
       mappedInput.suppressNextPowerConfirmRelease();
       executeReaderQuickAction(CrossPointSettings::LONG_MENU_LOOKUP_WORD);
@@ -6331,6 +6349,12 @@ bool EpubReaderActivity::executeLongPowerButtonAction() {
       mappedInput.suppressNextPowerConfirmRelease();
       executeReaderQuickAction(CrossPointSettings::LONG_MENU_CREATE_CLIPPING);
       return true;
+#if FREEINK_DEVICE_LILYGO
+    case CrossPointSettings::SHORT_PWRBTN::ASK_MINIMUX:
+      mappedInput.suppressNextPowerConfirmRelease();
+      openAskMini();
+      return true;
+#endif
     case CrossPointSettings::SHORT_PWRBTN::LOOKUP_WORD:
       mappedInput.suppressNextPowerConfirmRelease();
       executeReaderQuickAction(CrossPointSettings::LONG_MENU_LOOKUP_WORD);
