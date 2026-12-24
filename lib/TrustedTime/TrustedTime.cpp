@@ -177,6 +177,15 @@ void startSync() {
   configureSntp();
 }
 
+void stopSync() {
+  std::lock_guard<std::mutex> lock(syncLock);
+#ifndef SIMULATOR
+  if (!esp_sntp_enabled()) return;
+  const esp_err_t result = esp_netif_tcpip_exec(stopBackgroundSntp, nullptr);
+  if (result != ESP_OK) LOG_ERR("TIME", "Failed to stop background NTP: %s", esp_err_to_name(result));
+#endif
+}
+
 bool syncNow(const uint32_t timeoutMs) {
   std::lock_guard<std::mutex> lock(syncLock);
 #ifndef SIMULATOR

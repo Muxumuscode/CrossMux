@@ -447,6 +447,8 @@ inline uint8_t shortcutRawValue(const ShortcutOptionCatalog catalog, const Cross
           return Chord::CHORD_TOGGLE_TOUCHSCREEN;
         case Action::TOGGLE_PAGE_TURN_GESTURES:
           return Chord::CHORD_TOGGLE_PAGE_TURN_GESTURES;
+        case Action::ASK_MINIMUX:
+          return Chord::CHORD_ASK_MINIMUX;
         case Action::QUICK_LOCK:
           return Chord::CHORD_QUICK_LOCK;
         case Action::HOME_READER:

@@ -25,6 +25,7 @@
 #include "../reader/BookStatsActivity.h"
 #include "../reader/BookStatsTracking.h"
 #include "../reader/EpubReaderUtils.h"
+#include "BookActions.h"
 #include "BookmarkStore.h"
 #include "ClippingStore.h"
 #include "CrossPointSettings.h"
@@ -35,11 +36,15 @@
 #include "RecentBookProgress.h"
 #include "RecentBooksStore.h"
 #include "SavedItemsHomeActivity.h"
+#include "activities/network/AskMiniActivity.h"
+#include "activities/util/KeyboardEntryActivity.h"
+#include "activities/util/OptionSelectionActivity.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
 #include "components/themes/minimal/MinimalTheme.h"
 #include "fontIds.h"
+#include "minimux/AskMini.h"
 #include "util/GamesSlot.h"
 
 namespace {
@@ -62,7 +67,8 @@ enum class HomeMenuAction {
   ReadingStats,
   Bookmarks,
   FileTransfer,
-  Games,  // CrossMux Games slot (util/GamesSlot.h)
+  Games,    // CrossMux Games slot (util/GamesSlot.h)
+  AskMini,  // CrossMux Ask Mini (minimux/AskMini.h)
   Settings,
 };
 
@@ -251,6 +257,9 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   if (games_slot::available()) {
     items.push({tr(STR_GAMES), UIIcon::Games, HomeMenuAction::Games});
   }
+#if FREEINK_DEVICE_LILYGO
+  items.push({tr(STR_ASK_MINI), UIIcon::MiniMux, HomeMenuAction::AskMini});
+#endif
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
@@ -282,6 +291,9 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
   if (games_slot::available()) {
     items.push({tr(STR_GAMES), UIIcon::Games, HomeMenuAction::Games});
   }
+#if FREEINK_DEVICE_LILYGO
+  items.push({tr(STR_ASK_MINI), UIIcon::MiniMux, HomeMenuAction::AskMini});
+#endif
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   return items;
@@ -290,7 +302,17 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
 // Dashboard's Home dock: the swipe-up menu's entries plus Settings, so every
 // screen reachable by a Home gesture also has a visible icon.
 HomeMenuEntries buildDashboardDockItems(bool hasPlugins, bool hasReadingStats, bool hasBookmarks, bool hasClippings) {
-  HomeMenuEntries items = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+  // Both Library and Browse Files get a button: the swap setting only picks which one the side swipe opens, so
+  // neither is reachable by gesture alone (2026-12-24).
+  const HomeMenuEntries minimal = buildMinimalMenuItems(hasPlugins, hasReadingStats, hasBookmarks, hasClippings);
+  HomeMenuEntries items;
+  items.push({tr(STR_LIBRARY), Library, HomeMenuAction::Library});
+  items.push({tr(STR_BROWSE_FILES), Folder, HomeMenuAction::BrowseFiles});
+  for (int i = 0; i < minimal.size(); ++i) {
+    if (minimal[i].action != HomeMenuAction::Library && minimal[i].action != HomeMenuAction::BrowseFiles) {
+      items.push(minimal[i]);
+    }
+  }
   items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
   return items;
 }
@@ -1384,6 +1406,13 @@ void HomeActivity::preRenderCarouselFrames() {
 
 // cppcheck-suppress checkLevelNormal ; informational: the loop is long, not wrong
 void HomeActivity::loop() {
+#if FREEINK_DEVICE_LILYGO
+  if (AskMini::openOnNextHome) {
+    AskMini::openOnNextHome = false;
+    onAskMiniOpen();
+    return;
+  }
+#endif
   if (quickActionsLongPowerHandled) {
     if (!mappedInput.isPressed(MappedInputManager::Button::Power)) {
       quickActionsLongPowerHandled = false;
@@ -1493,6 +1522,9 @@ void HomeActivity::loop() {
             break;
           case HomeMenuAction::Games:
             onGamesOpen();
+            break;
+          case HomeMenuAction::AskMini:
+            onAskMiniOpen();
             break;
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
@@ -1654,6 +1686,9 @@ void HomeActivity::loop() {
             break;
           case HomeMenuAction::Games:
             onGamesOpen();
+            break;
+          case HomeMenuAction::AskMini:
+            onAskMiniOpen();
             break;
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
@@ -1828,6 +1863,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::Games:
         onGamesOpen();
+        break;
+      case HomeMenuAction::AskMini:
+        onAskMiniOpen();
         break;
       case HomeMenuAction::FileTransfer:
         onFileTransferOpen();
@@ -2120,6 +2158,12 @@ void HomeActivity::activateCoverGridSelection() {
 }
 
 bool HomeActivity::handleShortcutAction(const CrossPointSettings::SHORT_PWRBTN action) {
+#if FREEINK_DEVICE_LILYGO
+  if (action == CrossPointSettings::SHORT_PWRBTN::ASK_MINIMUX) {
+    onAskMiniOpen();
+    return true;
+  }
+#endif
   if (action == CrossPointSettings::SHORT_PWRBTN::FILE_BROWSER) {
     onFileBrowserOpen();
     return true;
@@ -2478,6 +2522,91 @@ void HomeActivity::onGamesOpen() {
     LOG_ERR("HOME", "Could not switch to Games");
     requestUpdate();
   }
+}
+
+void HomeActivity::onAskMiniOpen() {
+  if (!AskMini::isConfigured()) {
+    BookActions::drawToast(renderer, tr(STR_ASK_MINI_NOT_SET_UP));
+    delay(1800);
+    requestUpdate();
+    return;
+  }
+  std::vector<std::string> options;
+  options.reserve(3);
+  options.emplace_back(tr(STR_ASK_MINI_TYPE));
+  options.emplace_back(tr(STR_ASK_MINI_READ_NEXT));
+  options.emplace_back(tr(STR_ASK_MINI_LAST_ANSWER));
+  auto picker = makeUniqueNoThrow<OptionSelectionActivity>(renderer, mappedInput, "AskMini", StrId::STR_ASK_MINI,
+                                                           std::move(options), 0, false, mappedInput.hasTouch());
+  if (!picker) {
+    requestUpdate();
+    return;
+  }
+  startActivityForResult(std::move(picker), [this](const ActivityResult& result) {
+    const auto* choice = result.isCancelled ? nullptr : std::get_if<OptionSelectionResult>(&result.data);
+    if (!choice) {
+      requestUpdate();
+      return;
+    }
+    if (choice->index == 1) {
+      // From the library: the network boot syncs it first, then asks (AskMiniActivity).
+      minimux::Question question;
+      question.text = tr(STR_ASK_MINI_READ_NEXT_QUESTION);
+      AskMini::clearLook();
+      if (!AskMini::saveRequest(question, nullptr, tr(STR_ASK_MINI_READ_NEXT))) {
+        BookActions::drawToast(renderer, tr(STR_ASK_MINI_SAVE_FAILED));
+        delay(1800);
+        requestUpdate();
+        return;
+      }
+      auto handoff =
+          makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInput, AskMiniActivity::Mode::Handoff, AskMini::FROM_HOME);
+      if (handoff) {
+        activityManager.replaceActivity(std::move(handoff));
+      } else {
+        requestUpdate();
+      }
+      return;
+    }
+    if (choice->index == 2) {
+      auto last = makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInput, AskMiniActivity::Mode::LastAnswer,
+                                                     AskMini::FROM_HOME);
+      if (last) {
+        startActivityForResult(std::move(last), [this](const ActivityResult&) { requestUpdate(); });
+      } else {
+        requestUpdate();
+      }
+      return;
+    }
+    auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_ASK_MINI_TYPE), "", 300);
+    if (!keyboard) {
+      requestUpdate();
+      return;
+    }
+    startActivityForResult(std::move(keyboard), [this](const ActivityResult& typed) {
+      const auto* text = typed.isCancelled ? nullptr : std::get_if<KeyboardResult>(&typed.data);
+      if (!text || text->text.empty()) {
+        requestUpdate();
+        return;
+      }
+      minimux::Question question;
+      question.text = text->text;
+      AskMini::clearLook();  // no book: the answer uses the global reader look
+      if (!AskMini::saveRequest(question, nullptr, text->text)) {
+        BookActions::drawToast(renderer, tr(STR_ASK_MINI_SAVE_FAILED));
+        delay(1800);
+        requestUpdate();
+        return;
+      }
+      auto handoff =
+          makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInput, AskMiniActivity::Mode::Handoff, AskMini::FROM_HOME);
+      if (handoff) {
+        activityManager.replaceActivity(std::move(handoff));
+      } else {
+        requestUpdate();
+      }
+    });
+  });
 }
 
 void HomeActivity::onPluginsOpen() { activityManager.goToPlugins(); }

@@ -40,6 +40,12 @@ void note();
 // Call whenever a Wi-Fi station connection comes up. No-op while running.
 void startSync();
 
+// Stop the background SNTP client (startSync() restarts it). Call before an
+// application-task hostname lookup right after Wi-Fi comes up: Arduino's
+// hostByName() clears the DNS cache outside the lwIP core lock, which runs a
+// pending SNTP DNS callback on the wrong task and asserts in sys_untimeout.
+void stopSync();
+
 // Blocking SNTP sync with a deadline, for callers that need the wall clock
 // right now (e.g. progress-sync timestamps). Returns true when synced.
 bool syncNow(uint32_t timeoutMs);

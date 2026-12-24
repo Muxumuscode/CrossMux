@@ -432,13 +432,15 @@ bool HalGPIO::isUsbConnected() const {
   static unsigned long lastSampleMs = 0;
   const unsigned long now = millis();
   if (!sampled || now - lastSampleMs >= 500) {
-#if FREEINK_DEVICE_PICCO
-    // Rate-limit shared-I2C charger reads, including when the battery is full.
+    // Rate-limit shared-I2C charger reads. A charger IC that reports its input
+    // rail (Picco SGM41562, LilyGo T5 BQ25896 VBUS/PG) stays "present" once the
+    // battery is full; charge state is only the fallback for boards without one.
     bool known = false;
     powerPresent = battery.isExternalPowerPresent(&known);
+#if FREEINK_DEVICE_PICCO
     if (!known) powerPresent = usbHostSofActive() || battery.isCharging();
 #else
-    powerPresent = battery.isCharging();
+    if (!known) powerPresent = battery.isCharging();
 #endif
     lastSampleMs = now;
     sampled = true;

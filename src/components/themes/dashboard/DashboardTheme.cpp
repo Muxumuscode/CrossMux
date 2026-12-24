@@ -27,6 +27,7 @@
 #include "activities/reader/ReadingPace.h"
 #include "activities/reader/ReadingStatsUtils.h"
 #include "components/GamepadIcon.h"
+#include "components/MiniMuxFace.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
 #include "components/UiAppHelpers.h"
@@ -910,6 +911,8 @@ void DashboardTheme::drawHomeDock(const GfxRenderer& renderer, const UIIcon* ico
       drawDockBookmarkIcon(renderer, iconX, iconY, !pressed);
     } else if (icons[i] == UIIcon::Games) {
       drawGamepadIcon(renderer, iconX, iconY, kDockIconSize, !pressed);
+    } else if (icons[i] == UIIcon::MiniMux) {
+      drawMiniMuxIcon(renderer, iconX, iconY, kDockIconSize, !pressed);
     } else if (const freeink::Icon* bitmap = iconForName(icons[i], kDockIconSize)) {
       drawLucideIcon(renderer, *bitmap, iconX, iconY, !pressed);
     }

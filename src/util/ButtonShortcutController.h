@@ -45,6 +45,7 @@ class ButtonShortcutController {
     SelectChapter = 34,
     RotateFlip = 35,
     TogglePageTurnGestures = 36,
+    AskMiniMux = 37,
   };
 
   enum class Event : uint8_t { None, QuickLockChanged, Screenshot, PageTurn, ConfiguredAction, TouchscreenEscapeHatch };

@@ -2,11 +2,14 @@
 
 #include <FreeInkApp.h>
 #include <FreeInkUIGfxRenderer.h>
+#include <I18n.h>
 #include <LibraryBuilder.h>
 #include <LibraryIndexFile.h>
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "LibraryInputBuffer.h"
 #include "RecentBadgeWork.h"
@@ -15,6 +18,7 @@
 #include "activities/home/FinishedBookCache.h"
 #include "components/OptionPopup.h"
 #include "components/SwipeDeleteRow.h"
+#include "minimux/BookRatings.h"
 #include "util/ButtonNavigator.h"
 
 class LibraryActivity final : public Activity {
@@ -59,6 +63,7 @@ class LibraryActivity final : public Activity {
   freeink::ui::GfxRendererTarget uiTarget;
   UiApp app;
   SwipeDeleteRow swipeDelete;
+  std::vector<BookRatings::Mark> ratingMarks;  // MiniMux ratings drawn on the rows (hearts)
   ButtonNavigator buttonNavigator;
   freeink::ui::ListNav listNav;
   OptionPopup actionPopup;
@@ -182,4 +187,8 @@ class LibraryActivity final : public Activity {
   void promptDeleteBook(const RecentBook& book);
   void promptRemoveBook(const std::string& path, const std::string& title);
   void showBookActionMenu(size_t bookIndex, bool ignoreInitialConfirmRelease = false);
+  // The book's MiniMux rating as a menu value ("Loved it"), or nothing when not rated.
+  static std::optional<StrId> ratingLabel(const std::string& title);
+  void openRateBook(const RecentBook& book);
+  void toggleFinished(const RecentBook& book);
 };
