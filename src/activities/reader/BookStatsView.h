@@ -26,7 +26,7 @@ constexpr int dateField(const int index) { return DateFieldBase + index; }
 void renderPerBookStatsPage(GfxRenderer& renderer, const MappedInputManager* mappedInput, const std::string& bookTitle,
                             const BookReadingStats& stats, float progressPercent, bool hasEstimatedTimeLeft,
                             uint32_t estimatedTimeLeftSeconds, bool showButtonHints, bool showEditButton,
-                            bool showMoreButton);
+                            bool showMoreButton, uint32_t estimatedReadingSpeed = 0);
 
 // showSyncAction adds "Sync Reading Stats": Confirm on button devices, a header icon on touch.
 void renderGlobalStatsPage(GfxRenderer& renderer, const MappedInputManager* mappedInput, const char* screenTitle,
@@ -37,7 +37,8 @@ void renderNoRtcCombinedStatsPage(GfxRenderer& renderer, const MappedInputManage
                                   const std::string& bookTitle, const BookReadingStats& bookStats,
                                   float progressPercent, bool hasEstimatedTimeLeft, uint32_t estimatedTimeLeftSeconds,
                                   const GlobalReadingStats& deviceStats, const GlobalReadingStats* allDevicesStats,
-                                  bool showButtonHints, bool showSyncAction = false);
+                                  bool showButtonHints, bool showSyncAction = false,
+                                  uint32_t estimatedReadingSpeed = 0);
 
 // This year (or, early in January, last year) on this device: totals, top book and a quote.
 void renderYearInReadingPage(GfxRenderer& renderer, const MappedInputManager* mappedInput, const YearInReading& year,

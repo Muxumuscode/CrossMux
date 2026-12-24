@@ -28,7 +28,7 @@ def shot(s):
     while time.time() < end:
         buf += s.read(65536)
         if size is None:
-            m = re.search(rb"SCREENSHOT_START:(\d+)\r?\n", buf)
+            m = re.search(rb"SCREENSHOT_START:(\d+)(?::\d+:\d+:\d+)?\r?\n", buf)
             if m: size, buf = int(m.group(1)), buf[m.end():]
         if size is not None and len(buf) >= size: return buf[:size]
     return None
