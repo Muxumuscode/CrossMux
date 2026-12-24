@@ -11,6 +11,9 @@
 #include "YearInReading.h"
 
 class BookStatsActivity final : public Activity {
+#ifdef SIMULATOR
+  friend struct EpubReaderCompletionSmokeTest;
+#endif
   enum class Page : uint8_t { PerBook, ThisDevice, AllDevices, Year, EditDates };
 
   std::string bookTitle;
@@ -26,6 +29,7 @@ class BookStatsActivity final : public Activity {
   float progressPercent = -1.0f;
   bool hasEstimatedTimeLeft = false;
   uint32_t estimatedTimeLeftSeconds = 0;
+  uint32_t estimatedReadingSpeed = 0;
   GfxRenderer::Orientation previousOrientation = GfxRenderer::Orientation::Portrait;
   Page page = Page::PerBook;
   // Loaded the first time the Year page is shown: it reads every book's stats and clippings.
@@ -42,7 +46,7 @@ class BookStatsActivity final : public Activity {
   bool ignoreInitialPowerRelease = false;
 
   bool hasEditableBook() const { return !bookCachePath.empty() && halClock.isAvailable(); }
-  bool usesNoRtcSingleScreenLayout() const { return !halClock.isAvailable(); }
+  static bool usesNoRtcSingleScreenLayout() { return !halClock.isAvailable(); }
   void refreshAllDevicesStats();
   void loadDailySummary();
   void saveStats();
@@ -53,7 +57,7 @@ class BookStatsActivity final : public Activity {
   void applyCompletedState(bool completed);
   ReadingStatsDate defaultDateForField(bool finishedField) const;
   void clearEditedDate(bool finishedField);
-  bool shouldClearDateOnAdjust(const ReadingStatsDate& date, bool finishedField, int fieldIndex, int delta) const;
+  static bool shouldClearDateOnAdjust(const ReadingStatsDate& date, bool finishedField, int fieldIndex, int delta);
   void normalizeEditedDates(const bool editedFinishedField);
   void exitStatsActivity();
   bool showPreviousStatsPage();
