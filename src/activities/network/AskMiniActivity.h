@@ -25,6 +25,8 @@ class LibrarySync;
 //   Back restarts into the book or Home. "Ask more" types a follow-up and sends it on the same connection.
 // - LastAnswer: shows the answer saved by the last question, without the network; "Ask more" restarts into the
 //   network boot with the follow-up.
+// - Network with a sync request (AskMini::saveSyncRequest; Sync Now, "Catch up this book"): sends the library,
+//   then catches up the book's story (minimux/StoryMemory.h CatchUp) with progress on screen, and shows the story.
 // - Story: shows text the caller passes (the story so far, minimux/StoryMemory.h) in the open book's look, without
 //   the network; the button continues.
 class AskMiniActivity final : public Activity {
@@ -42,7 +44,9 @@ class AskMiniActivity final : public Activity {
   void onExit() override;
   void loop() override;
   void render(RenderLock&&) override;
-  bool preventAutoSleep() override { return state == State::Joining || state == State::Asking; }
+  bool preventAutoSleep() override {
+    return state == State::Joining || state == State::Asking || state == State::Syncing;
+  }
 
  private:
   enum class State : uint8_t { Starting, Joining, Connecting, Syncing, Asking, Answer, Failed };
@@ -77,6 +81,11 @@ class AskMiniActivity final : public Activity {
   // next?", before the question.
   std::unique_ptr<minimux::LibrarySync> library;
   bool libraryDone = false;
+  bool librarySent = false;  // a library batch reached MiniMux
+  // A sync request instead of a question: the book to catch up (empty: the library only).
+  bool syncRun = false;
+  std::string syncBook;
+  std::string progressText;  // State::Syncing: what is happening now
 
   void fail(std::string message);
   void connect();
@@ -84,6 +93,10 @@ class AskMiniActivity final : public Activity {
   void syncLibraryNow();
   void syncLibraryStep();
   bool postLibrary(const std::string& body);
+  // POSTs `body` to `route` beside the configured /ask URL on the open connection. -> HTTP status, -1 on failure.
+  int postRoute(const char* route, const std::string& body, uint32_t timeoutMs, std::string* reply);
+  void runSync();
+  void showProgress(std::string text);
   void endLibrarySync();
   void pollQuickJoin();
   void openWifiScreen();
@@ -99,6 +112,7 @@ class AskMiniActivity final : public Activity {
   Rect askMoreRect() const;  // the touch button under the answer
   // The button under the text: "Ask more", or "Continue" on the story screen.
   const char* buttonLabel() const {
+    if (syncRun) return tr(STR_CONTINUE);
     if (mode != Mode::Story) return tr(STR_ASK_MINI_FOLLOW_UP);
     return storyOnline.empty() ? tr(STR_CONTINUE) : storyOnline.c_str();
   }

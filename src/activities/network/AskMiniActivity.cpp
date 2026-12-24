@@ -32,11 +32,15 @@
 #include "fontIds.h"
 #include "minimux/AskMini.h"
 #include "minimux/LibrarySync.h"
+#include "minimux/SleepSync.h"
+#include "minimux/StoryMemory.h"
 #include "network/WifiUtils.h"
 
 namespace {
 // The brain answers in a few seconds; a cold Worker plus the model can take much longer.
 constexpr uint32_t REQUEST_TIMEOUT_MS = 60000;
+// A catch-up: the brain reads every chapter sent in one model call (a long book: up to about a minute).
+constexpr uint32_t CATCH_UP_TIMEOUT_MS = 150000;
 constexpr int UI_BODY_FONT = UI_12_FONT_ID;
 constexpr size_t FOLLOW_UP_MAX = 300;
 // A direct join to the last network: association plus DHCP usually take 3-5 s; give a slow router time before
@@ -139,6 +143,7 @@ void AskMiniActivity::onEnter() {
     fail(tr(STR_ASK_MINI_SAVE_FAILED));
     return;
   }
+  syncRun = AskMini::isSyncRequest(request, syncBook);
   sdFontSystem.releaseForNetwork(renderer);
   connect();
 }
@@ -281,6 +286,10 @@ void AskMiniActivity::ask() {
   // the TLS client's hostname lookup would run that query's callback on this task and assert inside lwIP
   // (sys_untimeout, 2026-12-23). Pause the clock sync for the request and restart it after.
   trustedtime::stopSync();
+  if (syncRun) {
+    runSync();
+    return;
+  }
   // "What should I read next?" needs the library as it is now: sync it before asking.
   if (!libraryDone && label == tr(STR_ASK_MINI_READ_NEXT)) syncLibraryNow();
   const unsigned long started = millis();
@@ -561,31 +570,156 @@ void AskMiniActivity::onExit() {
   }
 }
 
-// One POST /library on the open connection. The brain URL in minimux.json ends in /ask; /library sits beside it.
-bool AskMiniActivity::postLibrary(const std::string& body) {
+// One POST on the open connection. The brain URL in minimux.json ends in /ask; /library and /story sit beside it.
+int AskMiniActivity::postRoute(const char* route, const std::string& body, const uint32_t timeoutMs,
+                               std::string* reply) {
   AskMini::Config config;
-  if (!AskMini::loadConfig(config)) return false;
+  if (!AskMini::loadConfig(config)) return -1;
   std::string url = config.url;
   const size_t at = url.rfind("/ask");
   if (at == std::string::npos || at + 4 != url.size()) {
-    LOG_ERR("LIB", "Brain URL does not end in /ask; library not synced");
-    return false;
+    LOG_ERR("ASK", "Brain URL does not end in /ask; %s not sent", route);
+    return -1;
   }
-  url.replace(at, 4, "/library");
+  url.replace(at, 4, route);
   if (!http) http = makeUniqueNoThrow<freeink::SecureHttpClient>();
-  if (!http) return false;
+  if (!http) return -1;
   http->setInsecure();
-  http->setTimeout(REQUEST_TIMEOUT_MS);
-  if (!http->begin(url)) return false;
+  http->setTimeout(timeoutMs);
+  if (!http->begin(url)) return -1;
   http->addHeader("Content-Type", "application/json");
   http->addHeader(config.header, config.token);
+  http->addHeader("x-pod-device", "crossmux-t5");
   trustedtime::stopSync();  // see ask(): no background SNTP lookup while this task resolves hosts
   const int status = http->POST(body);
-  const std::string reply = http->getString();
-  LOG_INF("LIB", "POST /library %u bytes -> HTTP %d %s", static_cast<unsigned>(body.size()), status,
-          reply.substr(0, 80).c_str());
+  std::string text = http->getString();
+  LOG_INF("ASK", "POST %s %u bytes -> HTTP %d (%u bytes back)", route, static_cast<unsigned>(body.size()), status,
+          static_cast<unsigned>(text.size()));
   if (status <= 0) http.reset();
-  return status == 200;
+  if (reply) *reply = std::move(text);
+  return status;
+}
+
+bool AskMiniActivity::postLibrary(const std::string& body) {
+  const bool ok = postRoute("/library", body, REQUEST_TIMEOUT_MS, nullptr) == 200;
+  if (ok) librarySent = true;
+  return ok;
+}
+
+void AskMiniActivity::showProgress(std::string text) {
+  {
+    RenderLock lock(*this);
+    state = State::Syncing;
+    progressText = std::move(text);
+  }
+  requestUpdateAndWait();
+}
+
+// Sync Now / "Catch up this book": the library, books forgotten in Settings, then the book's story caught up to
+// where the owner is (minimux/StoryMemory.h CatchUp). Ends on the story so far, or a line saying what happened.
+void AskMiniActivity::runSync() {
+  using namespace minimux::StoryMemory;
+  AskMini::Config config;
+  AskMini::loadConfig(config);
+  char line[96];
+
+  showProgress(tr(STR_SYNC_LIBRARY));
+  while (!libraryDone) syncLibraryStep();  // pressed by hand: sent even with Sync at Sleep off, like after an Ask
+  trustedtime::stopSync();                 // the library sync restarts it when it ends
+
+  bool reached = librarySent;
+  std::vector<std::string> sentForgets;
+  for (const auto& id : pendingForgets()) {
+    const std::string body = "{\"forget\":true,\"book\":{\"id\":\"" + id + "\"}}";
+    if (postRoute("/story", body, REQUEST_TIMEOUT_MS, nullptr) == 200) sentForgets.push_back(id);
+  }
+  if (!sentForgets.empty()) {
+    forgotten(sentForgets);
+    reached = true;
+  }
+
+  CatchUp catchUp;
+  const bool storyWanted = !syncBook.empty() && SETTINGS.minimuxStory;
+  const bool storyReady = storyWanted && catchUp.begin(syncBook, config.spanish);
+  bool storyOk = false;
+  int read = -1;
+  double cost = 0;
+  if (storyReady) {
+    std::string body;
+    bool ok = true;
+    while (ok && catchUp.nextBatch(body)) {
+      snprintf(line, sizeof(line), tr(STR_SYNC_CHAPTERS), std::min(catchUp.sent() + 1, catchUp.total()),
+               catchUp.total());
+      showProgress(line);
+      ok = postRoute("/story", body, REQUEST_TIMEOUT_MS, nullptr) == 200;
+      if (ok) catchUp.batchSent();
+    }
+    if (ok) {
+      if (catchUp.total() > 0) {
+        snprintf(line, sizeof(line), tr(STR_SYNC_READING), catchUp.total());
+      } else {
+        snprintf(line, sizeof(line), "%s", tr(STR_SYNC_READING_CURRENT));
+      }
+      showProgress(line);
+      catchUp.finishBody(body);
+      std::string reply;
+      const int status = postRoute("/story", body, CATCH_UP_TIMEOUT_MS, &reply);
+      body.clear();
+      body.shrink_to_fit();
+      if (status == 200) {
+        reached = true;
+        storyOk = applyReply(catchUp.bookId(), reply);
+        JsonDocument filter;
+        filter["cost"] = true;
+        filter["read"] = true;
+        JsonDocument doc;
+        if (!deserializeJson(doc, reply, DeserializationOption::Filter(filter))) {
+          cost = doc["cost"] | 0.0;
+          read = doc["read"] | -1;
+        }
+      }
+    }
+    LOG_INF("ASK", "Catch-up: %d/%d chapters sent, story kept=%d, read=%d, $%.4f", catchUp.sent(), catchUp.total(),
+            storyOk, read, cost);
+  }
+  if (reached) minimux::SleepSync::noteSynced(trustedtime::trustedNow());
+  trustedtime::startSync();
+
+  std::string text;
+  costLine.clear();
+  if (storyReady) {
+    Story story;
+    load(catchUp.bookId(), story);
+    const bool unread = catchUp.total() > 0 && read == 0;  // the brain could not read the chapters this time
+    if (storyOk && !unread && (story.hasRecap() || story.hasCurrent())) {
+      label = std::string(tr(STR_STORY_SO_FAR)) + ": " + catchUp.title();
+      text = story.hasRecap() ? displayText(story) : previouslyText(story);
+      costLine = throughLine(story);
+      if (SETTINGS.minimuxShowCost && cost > 0) {
+        snprintf(line, sizeof(line), "$%.4f", cost);
+        costLine = line;
+      }
+    } else {
+      label = tr(STR_MINIMUX_SYNC_NOW);
+      text = reached ? tr(STR_SYNC_STORY_FAILED) : tr(STR_ASK_MINI_NETWORK_ERROR);
+    }
+  } else {
+    label = tr(STR_MINIMUX_SYNC_NOW);
+    if (!reached && libraryDone && !librarySent && storyWanted) {
+      text = tr(STR_SYNC_BOOK_UNREADABLE);
+    } else {
+      text = tr(STR_SYNC_DONE);
+    }
+  }
+  answer = std::move(text);
+  {
+    RenderLock lock(*this);
+    progressText.clear();
+    state = State::Answer;
+    page = 0;
+    layout();
+  }
+  requestUpdate(true);
 }
 
 void AskMiniActivity::endLibrarySync() {
@@ -668,6 +802,8 @@ void AskMiniActivity::loop() {
     if (x >= more.x && x < more.x + more.width && y >= more.y && y < more.y + more.height) {
       if (mode == Mode::Story) {
         storyButton();
+      } else if (syncRun) {
+        leave();
       } else {
         askMore();
       }
@@ -690,6 +826,8 @@ void AskMiniActivity::loop() {
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
     if (mode == Mode::Story) {
       storyButton();
+    } else if (syncRun) {
+      leave();
     } else {
       askMore();
     }
@@ -708,7 +846,7 @@ void AskMiniActivity::render(RenderLock&&) {
   const int width = std::max(1, safe.width - 2 * metrics.contentSidePadding);
   const Rect header = mappedInput.hasTouch() ? TouchHeaderBackButton::headerRect(renderer, mappedInput)
                                              : UITheme::getHeaderRect(renderer, metrics.headerHeight, safe);
-  const char* heading = mode == Mode::Story ? tr(STR_CAT_MINIMUX) : tr(STR_ASK_MINI);
+  const char* heading = mode == Mode::Story || syncRun ? tr(STR_CAT_MINIMUX) : tr(STR_ASK_MINI);
   if (mappedInput.hasTouch()) {
     TouchHeaderBackButton::draw(renderer, header, heading, false);
   } else {
@@ -717,9 +855,10 @@ void AskMiniActivity::render(RenderLock&&) {
 
   if (state == State::Starting || state == State::Joining || state == State::Connecting || state == State::Syncing ||
       state == State::Asking) {
-    const char* text = state == State::Asking    ? tr(STR_ASK_MINI_ASKING)
-                       : state == State::Syncing ? tr(STR_ASK_MINI_SYNCING)
-                                                 : tr(STR_CONNECTING);
+    const char* text = state == State::Asking ? tr(STR_ASK_MINI_ASKING)
+                       : state == State::Syncing
+                           ? (progressText.empty() ? tr(STR_ASK_MINI_SYNCING) : progressText.c_str())
+                           : tr(STR_CONNECTING);
     const int faceSize = std::min(safe.width, safe.height) / 3;
     const int faceY = safe.y + safe.height / 2 - faceSize - metrics.verticalSpacing;
     drawMiniMuxFace(renderer, safe.x + (safe.width - faceSize) / 2, faceY, faceSize, MiniMuxMood::Thinking);

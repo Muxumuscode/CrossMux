@@ -50,7 +50,8 @@ enum class SettingAction {
   About,
   BatteryInfo,
   PrepareBooksCharging,
-  MiniMuxForgetStory,  // InkMux: Settings > MiniMux
+  MiniMuxSyncNow,  // InkMux: Settings > MiniMux
+  MiniMuxForgetStory,
   MiniMuxStatus,
   SystemDevice,
   SystemAdvanced,

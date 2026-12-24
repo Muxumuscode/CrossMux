@@ -353,6 +353,69 @@ std::string htmlToText(const char* html, const size_t size, const size_t maxByte
   return out;
 }
 
+namespace {
+// Adds chapter `spine` as plain text, at most `maxBytes`, to `chapters`. -> its text bytes.
+size_t addChapter(Epub& epub, const int spine, JsonArray chapters, const size_t maxBytes) {
+  const auto item = epub.getSpineItem(spine);
+  size_t size = 0;
+  HeapByteBuffer html = item.href.empty() ? HeapByteBuffer{} : epub.readItemToPsram(item.href, size);
+  // An unreadable chapter goes empty, so the brain moves past it instead of asking for it again.
+  std::string text = html ? htmlToText(reinterpret_cast<const char*>(html.get()), size, maxBytes) : std::string();
+  html.reset();
+  JsonObject c = chapters.add<JsonObject>();
+  c["spine"] = spine;
+  const std::string title = chapterTitle(epub, spine);
+  if (!title.empty()) c["title"] = title;
+  const size_t bytes = text.size();
+  c["text"] = std::move(text);
+  return bytes;
+}
+
+// Adds "current": chapter `at` up to the saved position. `always`: even when the position has not moved since the
+// last summary (a catch-up asks for it fresh). -> its text bytes, 0 when not added.
+uint32_t addCurrent(Epub& epub, const int at, const EpubReaderUtils::Progress& progress, const Story& local,
+                    const bool always, JsonDocument& doc) {
+  if (at >= epub.getSpineItemsCount()) return 0;
+  const auto item = epub.getSpineItem(at);
+  size_t size = 0;
+  HeapByteBuffer html = item.href.empty() ? HeapByteBuffer{} : epub.readItemToPsram(item.href, size);
+  if (!html) return 0;
+  std::string text = htmlToText(reinterpret_cast<const char*>(html.get()), size, MAX_CURRENT_SCAN);
+  html.reset();
+  // The saved position counts the chapter's visible text bytes, close to this plain text; older saves only have
+  // the page, so use the share of pages read.
+  uint32_t offset = 0;
+  if (progress.hasVisibleTextOffset) {
+    offset = progress.visibleTextOffset;
+  } else if (progress.hasPageCount && progress.pageCount > 0) {
+    offset = static_cast<uint32_t>(static_cast<uint64_t>(text.size()) * progress.pageNumber / progress.pageCount);
+  }
+  offset = std::min<uint32_t>(offset, static_cast<uint32_t>(text.size()));
+  const bool moved = local.currentSpine != at || offset >= local.currentOffset + CURRENT_STEP_BYTES ||
+                     offset + CURRENT_STEP_BYTES <= local.currentOffset;
+  if (offset < MIN_CURRENT_BYTES || (!moved && !always)) return 0;
+  text.resize(offset);
+  if (text.size() > MAX_CHAPTER_BYTES) text = tailFrom(text, MAX_CHAPTER_BYTES);
+  JsonObject current = doc["current"].to<JsonObject>();
+  current["spine"] = at;
+  current["offset"] = offset;
+  const std::string title = chapterTitle(epub, at);
+  if (!title.empty()) current["title"] = title;
+  const auto bytes = static_cast<uint32_t>(text.size());
+  current["text"] = std::move(text);
+  return bytes;
+}
+
+void addBook(Epub& epub, const std::string& bookId, const bool spanish, const int at, JsonDocument& doc) {
+  JsonObject book = doc["book"].to<JsonObject>();
+  book["id"] = bookId;
+  book["title"] = epub.getTitle();
+  book["author"] = epub.getAuthor();
+  doc["lang"] = spanish ? "es" : "en";
+  doc["at"] = at;
+}
+}  // namespace
+
 bool buildRequest(const std::string& bookPath, const bool spanish, const bool sendChapters, const bool sendCurrent,
                   std::string& body, std::string& bookId) {
   body.clear();
@@ -374,63 +437,16 @@ bool buildRequest(const std::string& bookPath, const bool spanish, const bool se
   const bool waiting = local.have > local.upto;  // the brain has chapters it has not read yet
 
   JsonDocument doc;
-  JsonObject book = doc["book"].to<JsonObject>();
-  book["id"] = bookId;
-  book["title"] = epub.getTitle();
-  book["author"] = epub.getAuthor();
-  doc["lang"] = spanish ? "es" : "en";
-  doc["at"] = at;
+  addBook(epub, bookId, spanish, at, doc);
   JsonArray chapters = doc["chapters"].to<JsonArray>();
   size_t sent = 0, bytes = 0;
   for (int spine = from; sendChapters && spine < at && sent < CHAPTERS_PER_SLEEP; ++spine) {
-    const auto item = epub.getSpineItem(spine);
-    size_t size = 0;
-    HeapByteBuffer html = item.href.empty() ? HeapByteBuffer{} : epub.readItemToPsram(item.href, size);
-    // An unreadable chapter goes empty, so the brain moves past it instead of asking for it again.
-    std::string text = html ? htmlToText(reinterpret_cast<const char*>(html.get()), size) : std::string();
-    html.reset();
-    JsonObject c = chapters.add<JsonObject>();
-    c["spine"] = spine;
-    const std::string title = chapterTitle(epub, spine);
-    if (!title.empty()) c["title"] = title;
-    bytes += text.size();
-    c["text"] = std::move(text);
+    bytes += addChapter(epub, spine, chapters, MAX_CHAPTER_BYTES);
     ++sent;
   }
 
   // This chapter so far: the chapter being read up to the saved position, when that moved enough.
-  uint32_t currentBytes = 0;
-  if (sendCurrent && at < count) {
-    const auto item = epub.getSpineItem(at);
-    size_t size = 0;
-    HeapByteBuffer html = item.href.empty() ? HeapByteBuffer{} : epub.readItemToPsram(item.href, size);
-    if (html) {
-      std::string text = htmlToText(reinterpret_cast<const char*>(html.get()), size, MAX_CURRENT_SCAN);
-      html.reset();
-      // The saved position counts the chapter's visible text bytes, close to this plain text; older saves only
-      // have the page, so use the share of pages read.
-      uint32_t offset = 0;
-      if (progress.hasVisibleTextOffset) {
-        offset = progress.visibleTextOffset;
-      } else if (progress.hasPageCount && progress.pageCount > 0) {
-        offset = static_cast<uint32_t>(static_cast<uint64_t>(text.size()) * progress.pageNumber / progress.pageCount);
-      }
-      offset = std::min<uint32_t>(offset, static_cast<uint32_t>(text.size()));
-      const bool moved = local.currentSpine != at || offset >= local.currentOffset + CURRENT_STEP_BYTES ||
-                         offset + CURRENT_STEP_BYTES <= local.currentOffset;
-      if (offset >= MIN_CURRENT_BYTES && moved) {
-        text.resize(offset);
-        if (text.size() > MAX_CHAPTER_BYTES) text = tailFrom(text, MAX_CHAPTER_BYTES);
-        JsonObject current = doc["current"].to<JsonObject>();
-        current["spine"] = at;
-        current["offset"] = offset;
-        const std::string title = chapterTitle(epub, at);
-        if (!title.empty()) current["title"] = title;
-        currentBytes = static_cast<uint32_t>(text.size());
-        current["text"] = std::move(text);
-      }
-    }
-  }
+  const uint32_t currentBytes = sendCurrent ? addCurrent(epub, at, progress, local, false, doc) : 0;
 
   if (sent == 0 && !waiting && currentBytes == 0) {
     LOG_INF("STORY", "Story: nothing to send for spine %d (have %d)", at, local.have);
@@ -441,6 +457,72 @@ bool buildRequest(const std::string& bookPath, const bool spanish, const bool se
           static_cast<unsigned>(sent), from, static_cast<unsigned>(bytes), static_cast<unsigned>(currentBytes),
           waiting ? 1 : 0);
   return true;
+}
+
+struct CatchUp::State {
+  std::unique_ptr<Epub> epub;
+  EpubReaderUtils::Progress progress;
+  Story local;
+};
+
+CatchUp::CatchUp() = default;
+CatchUp::~CatchUp() = default;
+
+bool CatchUp::begin(const std::string& bookPath, const bool spanishReplies) {
+  state.reset();
+  if (!FsHelpers::hasEpubExtension(bookPath)) return false;
+  auto s = std::make_unique<State>();
+  s->epub = std::make_unique<Epub>(bookPath, "/.crosspoint");
+  // The book was opened before, so its caches are there; never build them here.
+  if (!s->epub->load(false, true, Epub::XLocationLoadMode::Skip) || s->epub->getTitle().empty()) return false;
+  if (!EpubReaderUtils::loadProgress(*s->epub, s->progress, "STORY")) return false;
+  id = BookRatings::bookId(s->epub->getTitle());
+  bookTitle = s->epub->getTitle();
+  load(id, s->local);
+  spanish = spanishReplies;
+  at = std::min(s->progress.spineIndex, s->epub->getSpineItemsCount());
+  from = std::max(s->local.have + 1, 0);
+  next = from;
+  // Many chapters: shorter ones, so the upload stays quick (the brain shortens them for its call anyway).
+  const int count = std::max(0, at - from);
+  chapterBytes = count > 0
+                     ? std::clamp<size_t>(CATCH_UP_BUDGET_BYTES / count, MIN_CATCH_UP_CHAPTER_BYTES, MAX_CHAPTER_BYTES)
+                     : MAX_CHAPTER_BYTES;
+  state = std::move(s);
+  LOG_INF("STORY", "Catch-up: spine %d to %d (%u bytes a chapter)", from, at, static_cast<unsigned>(chapterBytes));
+  return true;
+}
+
+int CatchUp::total() const { return std::max(0, at - from); }
+int CatchUp::sent() const { return std::max(0, next - from); }
+
+bool CatchUp::nextBatch(std::string& body) {
+  body.clear();
+  if (!state || next >= at) return false;
+  JsonDocument doc;
+  addBook(*state->epub, id, spanish, at, doc);
+  doc["hold"] = true;
+  JsonArray chapters = doc["chapters"].to<JsonArray>();
+  batchEnd = next;
+  while (batchEnd < at && batchEnd - next < static_cast<int>(CATCH_UP_BATCH)) {
+    addChapter(*state->epub, batchEnd, chapters, chapterBytes);
+    ++batchEnd;
+  }
+  serializeJson(doc, body);
+  return true;
+}
+
+void CatchUp::batchSent() { next = std::max(next, batchEnd); }
+
+void CatchUp::finishBody(std::string& body) {
+  body.clear();
+  if (!state) return;
+  JsonDocument doc;
+  addBook(*state->epub, id, spanish, at, doc);
+  doc["catch_up"] = true;
+  doc["chapters"].to<JsonArray>();
+  addCurrent(*state->epub, at, state->progress, state->local, true, doc);
+  serializeJson(doc, body);
 }
 
 bool applyReply(const std::string& bookId, const std::string& replyJson) {

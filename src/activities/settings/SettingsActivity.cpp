@@ -52,6 +52,7 @@
 #include "SettingsList.h"
 #include "SilentRestart.h"
 #include "StatusBarSettingsActivity.h"
+#include "activities/ActivityManager.h"
 #include "activities/network/AskMiniActivity.h"
 #include "activities/network/WifiSelectionActivity.h"
 #include "activities/plugins/PluginCatalogActivity.h"
@@ -1755,6 +1756,31 @@ void SettingsActivity::toggleCurrentSetting() {
       case SettingAction::BackupStats:
         startActivityForResult(std::make_unique<BackupStatsActivity>(renderer, mappedInput), resultHandler);
         break;
+      case SettingAction::MiniMuxSyncNow: {
+        // The library, then the story of the book last opened in the reader, on the network boot.
+        if (!AskMini::isConfigured()) {
+          GUI.drawPopup(renderer, tr(STR_ASK_MINI_NOT_SET_UP));
+          delay(1800);
+          requestUpdate();
+          break;
+        }
+        SETTINGS.saveToFile();
+        AskMini::clearLook();
+        if (!AskMini::saveSyncRequest(APP_STATE.openEpubPath, tr(STR_MINIMUX_SYNC_NOW))) {
+          GUI.drawPopup(renderer, tr(STR_ASK_MINI_SAVE_FAILED));
+          delay(1800);
+          requestUpdate();
+          break;
+        }
+        auto handoff = makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInput, AskMiniActivity::Mode::Handoff,
+                                                          AskMini::FROM_HOME);
+        if (handoff) {
+          activityManager.replaceActivity(std::move(handoff));
+          return;
+        }
+        requestUpdate();
+        break;
+      }
       case SettingAction::MiniMuxForgetStory: {
         // The book last opened in the reader.
         const std::string title = minimux::StoryMemory::titleOf(APP_STATE.openEpubPath);

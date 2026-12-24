@@ -52,6 +52,10 @@ bool saveRequest(const minimux::Question& question, const minimux::ReadingContex
 bool loadRequest(std::string& body, std::string& label);
 // Writes a ready request body (a follow-up) and its label.
 bool saveRequestBody(const std::string& body, const std::string& label);
+// Sync Now / "Catch up this book" (2026-12-24): instead of a question, the network boot sends the library, then
+// catches up the story of the EPUB at `bookPath` (empty: the library only), and shows the story so far.
+bool saveSyncRequest(const std::string& bookPath, const std::string& label);
+bool isSyncRequest(const std::string& body, std::string& bookPath);
 
 // A typed follow-up to the request in `body`: the same book and passage, the new words as the question, no preset.
 // The brain keeps the recent exchanges, so the follow-up reads as part of the same conversation. False when `body`

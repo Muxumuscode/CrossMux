@@ -867,13 +867,14 @@ inline std::vector<SettingInfo> buildReaderSettingsParentList(const std::vector<
   return readerSettings;
 }
 
-// InkMux: Settings > MiniMux. Its switches, then Forget This Book's Story and MiniMux Status.
+// InkMux: Settings > MiniMux. Its switches, then Sync Now, Forget This Book's Story and MiniMux Status.
 inline std::vector<SettingInfo> buildMiniMuxSettingsList(const std::vector<SettingInfo>& allSettings) {
   std::vector<SettingInfo> settings;
-  settings.reserve(9);
+  settings.reserve(10);
   for (const auto& setting : allSettings) {
     if (setting.category == StrId::STR_CAT_MINIMUX) settings.push_back(setting);
   }
+  settings.push_back(SettingInfo::Action(StrId::STR_MINIMUX_SYNC_NOW, SettingAction::MiniMuxSyncNow));
   settings.push_back(SettingInfo::Action(StrId::STR_MINIMUX_FORGET, SettingAction::MiniMuxForgetStory));
   settings.push_back(SettingInfo::Action(StrId::STR_MINIMUX_STATUS, SettingAction::MiniMuxStatus));
   return settings;
