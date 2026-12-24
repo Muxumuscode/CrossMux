@@ -9,17 +9,9 @@ The MiniMux brain is the owner's private service; its own backlog lives with it.
 
 ## 1. Next up
 
-1. **Merge CrossInk 2.1.0.** It was released on 2026-12-23 (tag `v2.1.0` on `upstream`) [checked]. CrossMux is on 2.0.0, and
-   the plan was to wait for 2.1 and then port only what is still missing. Merge it directly with v2.0.0 as the base, plus its
-   SDK gitlink commit from Free-Ink `origin/main` into `t5s3-hw-port`. Things to handle at the merge:
-   - **Reading speed** (section 4): keep CrossMux's recent pace for time left, take CrossInk's words per minute next to it.
-   - **CrossPoint 2.1 features** that may now come with it: vocabulary history (`/Vocabulary.txt`), faster page rendering on
-     PSRAM readers, smaller built-in font tables (the T5 app slot is about 88% full), side buttons in landscape, reused EPUB
-     handles, no hyphenation in headings, Hide New Files in Recent, Show File Extensions, skip `/fonts` and `/sleep` in the
-     Library, SD card size in About, bookmark sync and Sync On Sleep. After the merge, check which arrived and port only the
-     rest.
-   - Re-check the flash budget after the merge (`Flash: [...] xx%` in the build log); stop adding firmware features at about
-     95%.
+1. **Try the story so far on the T5** (built on `feat/story-so-far`): finish a chapter, sleep with Wi-Fi in reach, then
+   check *Story so far*, the offline *What's going on?* and *Who are these characters?*, and the Previously page
+   (Settings > Reader > Previously Page). Watch the "story" rows in the Link app's Costs screen for the real cost.
 2. **Try on the T5 what is built but not seen** (merged in CrossMux#4): hearts on rated Library rows, *Mark as Finished*
    asking where the book was read, and Library plus Browse Files both in the Dashboard dock.
 3. **Small follow-ups to the ratings work** (not built) [checked]:
@@ -41,11 +33,9 @@ The owner's rules: books read on another reader are marked and rated from the Li
 book; nothing depends on highlights (the owner does not highlight); recommendations always offer the next book of the series
 plus a change of pace.
 
-Ideas, most promising first (none built):
-1. **A reading memory per book:** a spoiler-safe "story so far" plus characters, places and terms, built one chapter at a
-   time from text already read. "Who is this again?" answers instantly, and a "Previously" page shows when a book is opened
-   after a week or more. Also makes each Ask cheaper (a summary instead of 12 KB of passage). The sleep sync is the natural
-   carrier for each finished chapter's text.
+Ideas, most promising first (the first one is built, see Next up):
+1. **A reading memory per book** (built 2026-12-24): see Done. Still open: a shorter passage in each online Ask now that
+   the memory carries the earlier story, which would make every Ask cheaper.
 2. **Taste from how you read:** pace, skimmed pages, dropped books, re-reads and dictionary lookups, sent with the library
    sync; ratings confirm or correct it.
 3. **Tiny check-ins at natural moments:** an ignorable "Hooked / OK / Dragging" strip at some chapter ends, one question
@@ -162,6 +152,13 @@ Dropped: highlight-based ideas (a highlight quote sleep screen, highlights expor
 Drive mode on the T5 (it cost 44 KB of internal RAM and long chapters failed).
 
 ## Done (for reference)
+
+- 2026-12-24, story so far (`feat/story-so-far`, brain Maxmetrics-Daahboard#59): at sleep the T5 sends the current EPUB's
+  finished chapters and the chapter being read; MiniMux keeps a spoiler-safe recap, people, places and things, and "this
+  chapter so far". All shown offline: *Story so far*, *What's going on?* and *Who are these characters?* (with *Ask
+  online*), and a Previously page with where you left off, after 1 hour to 1 week away (default 3 hours).
+- 2026-12-24, CrossMux#6: merged CrossInk v2.1.0 (and its SDK). The KOSync Auto-push plugin is uninstalled; CrossInk's
+  built-in Sync on Sleep replaces it and shares the MiniMux sleep sync's Wi-Fi.
 
 - 2026-12-24, CrossMux#4: Ask MiniMux; book ratings with hearts; *Mark as Finished* on this or another device; library sync
   after each Ask and at sleep; *What should I read next?*; the cost line; Library and Browse Files in the dock; the

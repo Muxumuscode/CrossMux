@@ -96,7 +96,7 @@ bool isConfigured() {
   return loadConfig(config);
 }
 
-std::string collectPassage(Section& section, const int page) {
+std::string collectPassage(Section& section, const int page, const int pagesBack) {
   if (page < 0 || page >= section.pageCount) return {};
   // Pages are collected newest first and joined in reading order at the end. Each Page is a fallible heap object
   // loaded and released one at a time, the way dictionary lookup reloads neighbouring pages.
@@ -104,7 +104,8 @@ std::string collectPassage(Section& section, const int page) {
   pages.reserve(8);
   size_t total = 0;
   const int savedPage = section.currentPage;
-  for (int p = page; p >= 0 && p > page - MAX_PAGES_BACK && total < minimux::kPassageBytes; --p) {
+  const int back = pagesBack > 0 ? std::min(pagesBack, MAX_PAGES_BACK) : MAX_PAGES_BACK;
+  for (int p = page; p >= 0 && p > page - back && total < minimux::kPassageBytes; --p) {
     section.currentPage = p;
     auto loaded = section.loadPageFromSectionFile();
     if (!loaded) {

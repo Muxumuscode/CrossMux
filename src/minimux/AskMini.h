@@ -44,7 +44,8 @@ bool isConfigured();
 
 // The text of the current chapter up to the end of `page`, walking back over cached pages until it has about
 // minimux::kPassageBytes. Returns an empty string when nothing could be read.
-std::string collectPassage(Section& section, int page);
+// `pagesBack`: how many pages to read back from `page` (0: the usual passage length).
+std::string collectPassage(Section& section, int page, int pagesBack = 0);
 
 // Writes the request body and the label shown above the answer. False when the SD write failed.
 bool saveRequest(const minimux::Question& question, const minimux::ReadingContext* reading, const std::string& label);

@@ -621,6 +621,14 @@ class EpubReaderActivity final : public Activity {
   // `preset` is a minimux::Preset value; `typed` is the keyboard question.
   void openAskMini();
   void openRateBook();
+  // MiniMux's memory of this book (minimux/StoryMemory.h), offline. Previously is the page shown when the book is
+  // opened after a while away; GoingOn and Characters answer those picker rows offline, with "Ask online".
+  enum class StoryView : uint8_t { StorySoFar, Previously, GoingOn, Characters };
+  // False when there is nothing offline for `view` (the picker then asks online).
+  bool openStory(StoryView view);
+  bool previouslyPending = false;  // show the Previously page once the first page is up
+  // On close: the last lines read, for the Previously page (offline).
+  void noteStoryLeftOff();
   void sendAskMini(uint8_t preset, const std::string& typed, const std::string& label);
   // Opens the reader menu for the current position (short-press Confirm)
   void openReaderMenu();

@@ -645,7 +645,7 @@ inline constexpr size_t SHIP_MODE_SETTINGS_COUNT = 0;
 #endif
 
 inline size_t getBaseSettingsCapacity() {
-  return BASE_SETTINGS_CAPACITY + 7 + SLIDE_SWITCH_SETTINGS_COUNT + SHIP_MODE_SETTINGS_COUNT;
+  return BASE_SETTINGS_CAPACITY + 8 + SLIDE_SWITCH_SETTINGS_COUNT + SHIP_MODE_SETTINGS_COUNT;
 }
 
 using SettingVisitor = void (*)(SettingInfo&&, void*);

@@ -87,6 +87,20 @@ AskMiniActivity::AskMiniActivity(GfxRenderer& renderer, MappedInputManager& mapp
                                  const uint32_t origin)
     : Activity("AskMini", renderer, mappedInput), mode(mode), origin(origin) {}
 
+AskMiniActivity::AskMiniActivity(GfxRenderer& renderer, MappedInputManager& mappedInput, std::string title,
+                                 std::string text, std::string footer, std::string onlineLabel)
+    : Activity("AskMini", renderer, mappedInput), mode(Mode::Story), origin(AskMini::FROM_READER) {
+  label = std::move(title);
+  answer = std::move(text);
+  costLine = std::move(footer);
+  storyOnline = std::move(onlineLabel);
+}
+
+void AskMiniActivity::storyButton() {
+  if (!storyOnline.empty()) setResult(MenuResult{});
+  finish();
+}
+
 void AskMiniActivity::onEnter() {
   Activity::onEnter();
 
@@ -94,6 +108,13 @@ void AskMiniActivity::onEnter() {
     // The caller saved the request; the reader's onExit() has run by now.
     restartArmed = silentRestartToNetwork(NetworkBootTarget::ASK_MINI, origin);
     if (!restartArmed) fail(tr(STR_ASK_MINI_SAVE_FAILED));
+    return;
+  }
+
+  if (mode == Mode::Story) {
+    state = State::Answer;
+    layout();
+    requestUpdate();
     return;
   }
 
@@ -203,7 +224,9 @@ void AskMiniActivity::loadBookLook() {
   if (lookLoaded) return;
   lookLoaded = true;
   AskMini::Look look = AskMini::currentLook();
-  AskMini::loadLook(look);  // the book's look when asked from a book; the global reader look otherwise
+  // the book's look when asked from a book; the global reader look otherwise. Story opens over the book, whose
+  // look is already the active one.
+  if (mode != Mode::Story) AskMini::loadLook(look);
   float lineScale = 1.0f;
   {
     const AskMini::ScopedLook scoped(look);
@@ -402,8 +425,8 @@ Rect AskMiniActivity::askMoreRect() const {
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, !mappedInput.hasTouch(), false);
   const int height = renderer.getLineHeight(UI_12_FONT_ID) + 2 * metrics.verticalSpacing;
-  const int width = renderer.getTextWidth(UI_12_FONT_ID, tr(STR_ASK_MINI_FOLLOW_UP), EpdFontFamily::BOLD) +
-                    4 * metrics.contentSidePadding;
+  const int width =
+      renderer.getTextWidth(UI_12_FONT_ID, buttonLabel(), EpdFontFamily::BOLD) + 4 * metrics.contentSidePadding;
   return Rect{safe.x + metrics.contentSidePadding, safe.y + safe.height - metrics.verticalSpacing - height, width,
               height};
 }
@@ -643,7 +666,11 @@ void AskMiniActivity::loop() {
   if (mappedInput.hasTouch() && mappedInput.wasScreenTapped(x, y)) {
     const Rect more = askMoreRect();
     if (x >= more.x && x < more.x + more.width && y >= more.y && y < more.y + more.height) {
-      askMore();
+      if (mode == Mode::Story) {
+        storyButton();
+      } else {
+        askMore();
+      }
       return;
     }
     if (x < renderer.getScreenWidth() / 3) {
@@ -661,7 +688,11 @@ void AskMiniActivity::loop() {
   buttonNavigator.onNextRelease([this] { nextPage(); });
   buttonNavigator.onPreviousRelease([this] { previousPage(); });
   if (mappedInput.wasReleased(MappedInputManager::Button::Confirm)) {
-    askMore();
+    if (mode == Mode::Story) {
+      storyButton();
+    } else {
+      askMore();
+    }
     return;
   }
   if (mappedInput.wasReleased(MappedInputManager::Button::Back)) leave();
@@ -677,10 +708,11 @@ void AskMiniActivity::render(RenderLock&&) {
   const int width = std::max(1, safe.width - 2 * metrics.contentSidePadding);
   const Rect header = mappedInput.hasTouch() ? TouchHeaderBackButton::headerRect(renderer, mappedInput)
                                              : UITheme::getHeaderRect(renderer, metrics.headerHeight, safe);
+  const char* heading = mode == Mode::Story ? tr(STR_STORY_SO_FAR) : tr(STR_ASK_MINI);
   if (mappedInput.hasTouch()) {
-    TouchHeaderBackButton::draw(renderer, header, tr(STR_ASK_MINI), false);
+    TouchHeaderBackButton::draw(renderer, header, heading, false);
   } else {
-    GUI.drawHeader(renderer, header, tr(STR_ASK_MINI));
+    GUI.drawHeader(renderer, header, heading);
   }
 
   if (state == State::Starting || state == State::Joining || state == State::Connecting || state == State::Syncing ||
@@ -726,9 +758,9 @@ void AskMiniActivity::render(RenderLock&&) {
   }
   if (mappedInput.hasTouch()) {
     renderer.drawRect(more.x, more.y, more.width, more.height, true);
-    const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, tr(STR_ASK_MINI_FOLLOW_UP), EpdFontFamily::BOLD);
+    const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, buttonLabel(), EpdFontFamily::BOLD);
     renderer.drawText(UI_12_FONT_ID, more.x + (more.width - textWidth) / 2, more.y + metrics.verticalSpacing,
-                      tr(STR_ASK_MINI_FOLLOW_UP), true, EpdFontFamily::BOLD);
+                      buttonLabel(), true, EpdFontFamily::BOLD);
   }
   if (pages.size() > 1) {
     char indicator[32];
@@ -738,8 +770,8 @@ void AskMiniActivity::render(RenderLock&&) {
     renderer.drawText(UI_10_FONT_ID, x + width - indicatorWidth, footerY, indicator);
   }
   if (!mappedInput.hasTouch()) {
-    const auto hints = mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), tr(STR_ASK_MINI_FOLLOW_UP),
-                                             tr(STR_DIR_UP), tr(STR_DIR_DOWN));
+    const auto hints =
+        mappedInput.mapLabels(mappedInput.withBackArrow(tr(STR_BACK)), buttonLabel(), tr(STR_DIR_UP), tr(STR_DIR_DOWN));
     GUI.drawButtonHints(renderer, hints.btn1, hints.btn2, hints.btn3, hints.btn4);
   }
   renderer.displayBuffer();

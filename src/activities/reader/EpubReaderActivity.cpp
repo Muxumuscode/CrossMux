@@ -106,6 +106,7 @@
 #include "components/UITheme.h"
 #include "minimux/AskMini.h"
 #include "minimux/BookRatings.h"
+#include "minimux/StoryMemory.h"
 #if CROSSINK_APP_CAP_TOUCH
 #include "components/TouchHeaderBackButton.h"
 #endif
@@ -2730,6 +2731,10 @@ void EpubReaderActivity::onEnter() {
 
   BOOKMARKS.loadForBook(epub->getPath(), epub->getTitle(), epub->getAuthor(), "epub");
   CLIPPINGS.loadForBook(epub->getPath(), epub->getTitle(), epub->getAuthor(), "epub");
+  if (AskMini::isConfigured()) {
+    minimux::StoryMemory::Story story;
+    previouslyPending = minimux::StoryMemory::takePreviously(epub->getTitle(), story);
+  }
 
   uint16_t restartPageBuildSpine = UINT16_MAX;
   uint16_t restartPageBuildTarget = 0;
@@ -2917,6 +2922,7 @@ void EpubReaderActivity::onExit() {
     sleepSyncBook->path = epub->getPath();
     sleepSyncBook->progressSafe = progressSaved;
   }
+  noteStoryLeftOff();
   pluginEvents.exit(getCurrentBookPath(), getScreenshotInfo().progressPercent);
 
   // Reset orientation back to portrait for the rest of the UI
@@ -3772,6 +3778,12 @@ void EpubReaderActivity::flushPendingSyncMark() {
 }
 
 void EpubReaderActivity::loop() {
+  if (previouslyPending && firstOpenPagePresented.load(std::memory_order_acquire) &&
+      !mappedInput.hasPendingActivity()) {
+    previouslyPending = false;
+    openStory(StoryView::Previously);
+    return;
+  }
   if (recentBookUpdatePending && firstOpenPagePresented.load(std::memory_order_acquire) &&
       !mappedInput.hasPendingActivity() && !readerInputWakePending()) {
     RenderLock lock(*this, RenderLock::Mode::Try);
@@ -4531,11 +4543,13 @@ void EpubReaderActivity::openAskMini() {
     requestUpdate();
     return;
   }
-  // The order matches the minimux::Preset values after None; the last row opens the keyboard.
-  static constexpr uint8_t TYPE_ROW = 3;
-  static constexpr uint8_t RATE_ROW = 4;
+  // Row 0 is the story so far (offline); rows 1-3 are the minimux::Preset values after None; then the keyboard.
+  static constexpr uint8_t STORY_ROW = 0;
+  static constexpr uint8_t TYPE_ROW = 4;
+  static constexpr uint8_t RATE_ROW = 5;
   std::vector<std::string> options;
-  options.reserve(5);
+  options.reserve(6);
+  options.emplace_back(tr(STR_STORY_SO_FAR));
   options.emplace_back(tr(STR_ASK_MINI_GOING_ON));
   options.emplace_back(tr(STR_ASK_MINI_EXPLAIN));
   options.emplace_back(tr(STR_ASK_MINI_CHARACTERS));
@@ -4554,12 +4568,21 @@ void EpubReaderActivity::openAskMini() {
       openRateBook();
       return;
     }
+    if (choice && choice->index == STORY_ROW) {
+      openStory(StoryView::StorySoFar);
+      return;
+    }
+    // Answered offline from the memory kept at sleep when there is one; "Ask online" there asks MiniMux.
+    if (choice && choice->index == static_cast<int>(minimux::Preset::GoingOn) && openStory(StoryView::GoingOn)) return;
+    if (choice && choice->index == static_cast<int>(minimux::Preset::Characters) && openStory(StoryView::Characters)) {
+      return;
+    }
     if (!choice || choice->index > TYPE_ROW) {
       requestUpdate();
       return;
     }
     if (choice->index < TYPE_ROW) {
-      sendAskMini(static_cast<uint8_t>(choice->index + 1), std::string(), options[choice->index]);
+      sendAskMini(static_cast<uint8_t>(choice->index), std::string(), options[choice->index]);
       return;
     }
     auto keyboard = makeUniqueNoThrow<KeyboardEntryActivity>(renderer, mappedInput, tr(STR_ASK_MINI_TYPE), "", 300);
@@ -4577,6 +4600,74 @@ void EpubReaderActivity::openAskMini() {
       sendAskMini(static_cast<uint8_t>(minimux::Preset::None), text->text, text->text);
     });
   });
+}
+
+void EpubReaderActivity::noteStoryLeftOff() {
+  if (!epub || !section || !AskMini::isConfigured()) return;
+  const int toc = epub->getTocIndexForSpineIndex(currentSpineIndex);
+  const std::string chapter = toc >= 0 ? epub->getTocItem(toc).title : std::string();
+  // The page before this one was read for sure; this one maybe not.
+  const std::string text =
+      section->currentPage > 0 ? AskMini::collectPassage(*section, section->currentPage - 1, 1) : std::string();
+  minimux::StoryMemory::noteLeftOff(epub->getTitle(), currentSpineIndex, chapter, text);
+}
+
+bool EpubReaderActivity::openStory(const StoryView view) {
+  if (!epub) return false;
+  using namespace minimux::StoryMemory;
+  Story story;
+  load(BookRatings::bookId(epub->getTitle()), story);
+  std::string title = epub->getTitle();
+  std::string text, footer = throughLine(story), online;
+  uint8_t preset = 0;
+  switch (view) {
+    case StoryView::StorySoFar:
+      if (story.hasRecap()) {
+        text = displayText(story);
+      } else if (story.hasCurrent()) {
+        text = previouslyText(story);
+      } else {
+        text = story.have >= 0 ? tr(STR_STORY_WAITING) : tr(STR_STORY_EMPTY);
+      }
+      break;
+    case StoryView::Previously:
+      title = std::string(tr(STR_STORY_PREVIOUSLY)) + ": " + title;
+      text = previouslyText(story);
+      break;
+    case StoryView::GoingOn:
+      if (!story.hasRecap() && !story.hasCurrent()) return false;
+      title = tr(STR_ASK_MINI_GOING_ON);
+      text = previouslyText(story);
+      footer = tr(STR_STORY_AS_OF);
+      preset = static_cast<uint8_t>(minimux::Preset::GoingOn);
+      break;
+    case StoryView::Characters:
+      if (story.people.empty()) return false;
+      title = tr(STR_ASK_MINI_CHARACTERS);
+      text = peopleText(story);
+      footer = tr(STR_STORY_AS_OF);
+      preset = static_cast<uint8_t>(minimux::Preset::Characters);
+      break;
+  }
+  if (text.empty()) return false;
+  if (preset != 0) online = tr(STR_STORY_ASK_ONLINE);
+  auto screen = makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInput, std::move(title), std::move(text),
+                                                   std::move(footer), std::move(online));
+  if (!screen) {
+    LOG_ERR("STORY", "Cannot allocate the story screen");
+    requestUpdate();
+    return true;
+  }
+  startActivityForResult(std::move(screen), [this, preset](const ActivityResult& result) {
+    if (preset != 0 && !result.isCancelled && std::holds_alternative<MenuResult>(result.data)) {
+      const char* label = preset == static_cast<uint8_t>(minimux::Preset::GoingOn) ? tr(STR_ASK_MINI_GOING_ON)
+                                                                                   : tr(STR_ASK_MINI_CHARACTERS);
+      sendAskMini(preset, std::string(), label);
+      return;
+    }
+    requestUpdate(true);
+  });
+  return true;
 }
 
 void EpubReaderActivity::openRateBook() {

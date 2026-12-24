@@ -156,6 +156,11 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
   add(SettingInfo::Enum(StrId::STR_INDEXING_METHOD, &CrossPointSettings::indexingMethod,
                         {StrId::STR_INDEXING_INCREMENTAL, StrId::STR_INDEXING_FULL_SECTION}, "indexingMethod",
                         StrId::STR_CAT_READER));
+  // CrossMux: MiniMux's Previously page when a book is opened after this long away.
+  add(SettingInfo::Enum(StrId::STR_STORY_PREVIOUSLY_SETTING, &CrossPointSettings::storyPreviously,
+                        {StrId::STR_OFF, StrId::STR_AFTER_1_HOUR, StrId::STR_AFTER_3_HOURS, StrId::STR_AFTER_8_HOURS,
+                         StrId::STR_AFTER_1_DAY, StrId::STR_AFTER_1_WEEK},
+                        "storyPreviously", StrId::STR_CAT_READER));
 
   // --- Controls ---
 #if CROSSINK_APP_CAP_TOUCH

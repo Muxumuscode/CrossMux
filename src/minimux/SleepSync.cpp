@@ -14,10 +14,12 @@
 #include <utility>
 #include <vector>
 
+#include "CrossPointState.h"
 #include "WifiCredentialStore.h"
 #include "minimux/AskMini.h"
 #include "minimux/BookRatings.h"
 #include "minimux/LibrarySync.h"
+#include "minimux/StoryMemory.h"
 
 namespace minimux::SleepSync {
 namespace {
@@ -26,6 +28,7 @@ constexpr size_t MAX_CHANGED = library::LibraryIndexFile::MAX_IDENTITY_LOOKUPS;
 constexpr int64_t MIN_INTERVAL_S = 15 * 60;
 constexpr uint32_t JOIN_TIMEOUT_MS = 8000;
 constexpr uint32_t REQUEST_TIMEOUT_MS = 8000;
+constexpr uint32_t STORY_TIMEOUT_MS = 25000;  // chapters go up, and "this chapter so far" comes back
 constexpr uint8_t MIN_BATTERY = 20;
 
 // Survives deep sleep: when the last sleep sync reached MiniMux (epoch seconds).
@@ -73,23 +76,31 @@ bool joinWifi() {
   return WiFi.status() == WL_CONNECTED;
 }
 
-int post(const AskMini::Config& config, const std::string& body) {
+// POSTs `body` to `route` ("/library", "/story") next to the configured /ask URL. One client serves every request
+// of a sleep, so the second one reuses the TLS connection. `reply`, when given, receives the response body.
+int post(freeink::SecureHttpClient& http, const AskMini::Config& config, const char* route, const std::string& body,
+         const uint32_t timeoutMs, std::string* reply = nullptr) {
   std::string url = config.url;
   const size_t at = url.rfind("/ask");
   if (at == std::string::npos || at + 4 != url.size()) return -1;
-  url.replace(at, 4, "/library");
-  auto http = makeUniqueNoThrow<freeink::SecureHttpClient>();
-  if (!http) return -1;
-  http->setInsecure();
-  http->setTimeout(REQUEST_TIMEOUT_MS);
-  if (!http->begin(url)) return -1;
-  http->addHeader("Content-Type", "application/json");
-  http->addHeader("x-pod-device", "crossmux-t5");
-  http->addHeader(config.header, config.token);
+  url.replace(at, 4, route);
+  http.setInsecure();
+  http.setTimeout(timeoutMs);
+  if (!http.begin(url)) return -1;
+  http.addHeader("Content-Type", "application/json");
+  http.addHeader("x-pod-device", "crossmux-t5");
+  http.addHeader(config.header, config.token);
   trustedtime::stopSync();  // no background SNTP lookup while this task resolves hosts (see AskMiniActivity::ask)
-  const int status = http->POST(body);
-  http->end();
+  const int status = http.POST(body);
+  if (reply && status == 200) *reply = http.getString();
   return status;
+}
+
+// The EPUB whose finished chapters go to MiniMux: the one open at sleep, else the last one opened.
+std::string storyBookPath(const std::string& currentBookPath) {
+  if (FsHelpers::hasEpubExtension(currentBookPath)) return currentBookPath;
+  const std::string& last = APP_STATE.openEpubPath;
+  return FsHelpers::hasEpubExtension(last) && Storage.exists(last.c_str()) ? last : std::string();
 }
 }  // namespace
 
@@ -116,57 +127,81 @@ RunResult run(const std::string& currentBookPath, const bool keepWifiForNextSync
   if (isBook(currentBookPath) && std::find(paths.begin(), paths.end(), currentBookPath) == paths.end()) {
     paths.push_back(currentBookPath);
   }
-  if (paths.empty()) return result;
+  const std::string storyPath = storyBookPath(currentBookPath);
+  if (paths.empty() && storyPath.empty()) return result;
 
   const int64_t now = trustedtime::trustedNow();
   if (powerManager.getBatteryPercentage() < MIN_BATTERY ||
       (now > 0 && lastSyncAt > 0 && now >= lastSyncAt && now - lastSyncAt < MIN_INTERVAL_S)) {
-    saveChanged(paths);  // sent at a later sleep
+    if (!paths.empty()) saveChanged(paths);  // sent at a later sleep
     LOG_INF("LIB", "Sleep sync later: %u books waiting", static_cast<unsigned>(paths.size()));
     return result;
   }
   if (paths.size() > MAX_CHANGED) paths.erase(paths.begin(), paths.end() - MAX_CHANGED);
 
+  // The library: books whose status, progress or rating changed.
   LibrarySync sync;
-  if (!sync.beginBooks(paths)) {
-    // Not in the library index (no index yet, or the books are gone): the full sync handles them.
-    sync.finish();
-    saveChanged({});
-    return result;
+  bool libraryReady = false;
+  if (!paths.empty()) {
+    if (!sync.beginBooks(paths)) {
+      // Not in the library index (no index yet, or the books are gone): the full sync handles them.
+      sync.finish();
+      saveChanged({});
+    } else {
+      while (sync.walk(MAX_CHANGED)) {
+      }
+      libraryReady = sync.hasBatch();
+      if (!libraryReady) {
+        sync.finish();
+        saveChanged({});
+        LOG_INF("LIB", "Sleep sync: nothing new (%u ms)", static_cast<unsigned>(millis() - t0));
+      }
+    }
   }
-  while (sync.walk(MAX_CHANGED)) {
-  }
-  if (!sync.hasBatch()) {
-    sync.finish();
-    saveChanged({});
-    LOG_INF("LIB", "Sleep sync: nothing new (%u ms)", static_cast<unsigned>(millis() - t0));
-    return result;
-  }
+
+  // The story so far: the current book's newly finished chapters (minimux/StoryMemory.h).
+  std::string storyBody, storyId;
+  if (!storyPath.empty()) StoryMemory::buildRequest(storyPath, config.spanish, storyBody, storyId);
+  if (!libraryReady && storyBody.empty()) return result;
 
   const bool wasConnected = WiFi.status() == WL_CONNECTED;
   result.joinAttempted = !wasConnected;
-  int status = 0;
+  int status = 0, storyStatus = 0;
   const bool joined = joinWifi();
   if (joined) {
-    status = post(config, sync.takeBatch());
-    if (status == 200) sync.sent();
+    auto http = makeUniqueNoThrow<freeink::SecureHttpClient>();
+    if (http) {
+      if (libraryReady) {
+        status = post(*http, config, "/library", sync.takeBatch(), REQUEST_TIMEOUT_MS);
+        if (status == 200) sync.sent();
+      }
+      if (!storyBody.empty()) {
+        std::string reply;
+        storyStatus = post(*http, config, "/story", storyBody, STORY_TIMEOUT_MS, &reply);
+        storyBody.clear();
+        storyBody.shrink_to_fit();
+        if (storyStatus == 200 && !StoryMemory::applyReply(storyId, reply)) {
+          LOG_ERR("STORY", "Story reply not kept");
+        }
+      }
+      http->end();
+    }
   }
-  const uint16_t books = sync.changedCount();
-  sync.finish();  // books MiniMux did not take stay unsent and go next time
-  if (status == 200) {
-    saveChanged({});
-    if (now > 0) lastSyncAt = now;
-  } else {
-    saveChanged(paths);
+  uint16_t books = 0;
+  if (libraryReady) {
+    books = sync.changedCount();
+    sync.finish();  // books MiniMux did not take stay unsent and go next time
+    saveChanged(status == 200 ? std::vector<std::string>{} : paths);
   }
+  if ((status == 200 || storyStatus == 200) && now > 0) lastSyncAt = now;
   if (!wasConnected && joined && keepWifiForNextSync) {
     keptWifi = result.keptWifi = true;  // Sync on Sleep reuses it; main.cpp turns it off
   } else if (!wasConnected) {
     WiFi.disconnect(true);
     WiFi.mode(WIFI_OFF);
   }
-  LOG_INF("LIB", "Sleep sync: %u books, %s, HTTP %d, %u ms", books, wasConnected ? "plugin Wi-Fi" : "own Wi-Fi", status,
-          static_cast<unsigned>(millis() - t0));
+  LOG_INF("LIB", "Sleep sync: %u books HTTP %d, story HTTP %d, %s, %u ms", books, status, storyStatus,
+          wasConnected ? "plugin Wi-Fi" : "own Wi-Fi", static_cast<unsigned>(millis() - t0));
   return result;
 }
 }  // namespace minimux::SleepSync
