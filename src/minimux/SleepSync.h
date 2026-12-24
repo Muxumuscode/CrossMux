@@ -26,4 +26,6 @@ struct RunResult {
 RunResult run(const std::string& currentBookPath, bool keepWifiForNextSync = false);
 // True once if the last run() left its own connection up; the caller must turn Wi-Fi off.
 bool takeKeptWifi();
+// When the last sleep sync reached MiniMux (epoch seconds; 0: not since the last restart). For MiniMux Status.
+int64_t lastSyncTime();
 }  // namespace minimux::SleepSync

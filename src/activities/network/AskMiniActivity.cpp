@@ -340,7 +340,7 @@ void AskMiniActivity::ask() {
       } else {
         snprintf(line, sizeof(line), "$%.4f", cost);
       }
-      costLine = line;
+      if (SETTINGS.minimuxShowCost) costLine = line;  // Settings > MiniMux > Show Cost
     }
   }
   if (!AskMini::saveAnswer(label, answer)) LOG_ERR("ASK", "Could not keep the answer on SD");
@@ -708,7 +708,7 @@ void AskMiniActivity::render(RenderLock&&) {
   const int width = std::max(1, safe.width - 2 * metrics.contentSidePadding);
   const Rect header = mappedInput.hasTouch() ? TouchHeaderBackButton::headerRect(renderer, mappedInput)
                                              : UITheme::getHeaderRect(renderer, metrics.headerHeight, safe);
-  const char* heading = mode == Mode::Story ? tr(STR_STORY_SO_FAR) : tr(STR_ASK_MINI);
+  const char* heading = mode == Mode::Story ? tr(STR_CAT_MINIMUX) : tr(STR_ASK_MINI);
   if (mappedInput.hasTouch()) {
     TouchHeaderBackButton::draw(renderer, header, heading, false);
   } else {

@@ -70,13 +70,26 @@ std::string tailFrom(const std::string& text, size_t maxBytes);
 
 // What to send at sleep for the book at `bookPath` (EPUB only). `body` is the POST /story JSON, empty when there is
 // nothing to send or fetch. `bookId` is set whenever the book could be read.
-bool buildRequest(const std::string& bookPath, bool spanish, std::string& body, std::string& bookId);
+// `chapters` / `current`: Settings > MiniMux > Story Memory / This Chapter So Far.
+bool buildRequest(const std::string& bookPath, bool spanish, bool chapters, bool current, std::string& body,
+                  std::string& bookId);
 // Stores the "story" object of a POST /story reply. False when it is not one.
 bool applyReply(const std::string& bookId, const std::string& replyJson);
 
 // For the reader, on open: whether to show the Previously page now (by the Previously Page setting), then mark the
 // book opened now. `story` is filled when there is a memory to show.
 bool takePreviously(const std::string& title, Story& story);
+// Settings > MiniMux > Forget This Book's Story: deletes the book's memory here and asks the brain to forget it at
+// the next sleep (takeForgets).
+bool forget(const std::string& title);
+// Book ids waiting to be forgotten by the brain; `sent` removes them once it has.
+std::vector<std::string> pendingForgets();
+void forgotten(const std::vector<std::string>& ids);
+// Books with a memory on this device (MiniMux Status).
+int bookCount();
+// The title of the EPUB at `path` from its cache, empty when it cannot be read.
+std::string titleOf(const std::string& path);
+
 // For the reader, on close: where you left off, and the book closed now.
 void noteLeftOff(const std::string& title, int spine, const std::string& chapterTitle, const std::string& lastText);
 }  // namespace minimux::StoryMemory

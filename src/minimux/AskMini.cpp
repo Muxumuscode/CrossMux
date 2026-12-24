@@ -81,7 +81,14 @@ bool loadConfig(Config& out) {
   const char* header = doc["header"] | "";
   if (header[0]) out.header = header;
   const std::string lang = doc["lang"] | "en";
-  out.spanish = lang.rfind("es", 0) == 0;
+  // Settings > MiniMux > Answer Language; Auto keeps the setup file's "lang".
+  if (SETTINGS.minimuxLanguage == CrossPointSettings::MINIMUX_LANG_EN) {
+    out.spanish = false;
+  } else if (SETTINGS.minimuxLanguage == CrossPointSettings::MINIMUX_LANG_ES) {
+    out.spanish = true;
+  } else {
+    out.spanish = lang.rfind("es", 0) == 0;
+  }
   out.sleepSync = doc["sleep_sync"] | true;
   if (!out.url.empty() && out.url.find("/ask") == std::string::npos) {
     if (out.url.back() == '/') out.url.pop_back();

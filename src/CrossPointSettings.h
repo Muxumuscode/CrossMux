@@ -660,6 +660,14 @@ class CrossPointSettings : public PersistableStore<CrossPointSettings> {
     STORY_PREVIOUSLY_COUNT
   };
   uint8_t storyPreviously = PREVIOUSLY_3H;
+  // CrossMux: the Settings > MiniMux tab (minimux/AskMini.h, SleepSync.h, StoryMemory.h).
+  uint8_t minimuxSleepSync = 1;  // library, ratings and progress at sleep
+  uint8_t minimuxStory = 1;      // finished chapters at sleep, for the story memory
+  uint8_t minimuxCurrent = 1;    // the chapter being read at sleep, for "this chapter so far"
+  uint8_t minimuxOffline = 1;    // What's going on? / Who are these characters? from the memory first
+  enum MINIMUX_LANGUAGE : uint8_t { MINIMUX_LANG_AUTO = 0, MINIMUX_LANG_EN, MINIMUX_LANG_ES, MINIMUX_LANGUAGE_COUNT };
+  uint8_t minimuxLanguage = MINIMUX_LANG_AUTO;  // Auto: the setup file's "lang"
+  uint8_t minimuxShowCost = 1;                  // the cost line under online answers
   // Quarter-dBm ceiling; 0 preserves the driver's default transmit power.
   uint8_t wifiTransmitPower = 0;
   // E-ink refresh frequency (default 15 pages)

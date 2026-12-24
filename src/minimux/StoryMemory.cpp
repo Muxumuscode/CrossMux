@@ -353,7 +353,8 @@ std::string htmlToText(const char* html, const size_t size, const size_t maxByte
   return out;
 }
 
-bool buildRequest(const std::string& bookPath, const bool spanish, std::string& body, std::string& bookId) {
+bool buildRequest(const std::string& bookPath, const bool spanish, const bool sendChapters, const bool sendCurrent,
+                  std::string& body, std::string& bookId) {
   body.clear();
   bookId.clear();
   if (!FsHelpers::hasEpubExtension(bookPath)) return false;
@@ -381,7 +382,7 @@ bool buildRequest(const std::string& bookPath, const bool spanish, std::string& 
   doc["at"] = at;
   JsonArray chapters = doc["chapters"].to<JsonArray>();
   size_t sent = 0, bytes = 0;
-  for (int spine = from; spine < at && sent < CHAPTERS_PER_SLEEP; ++spine) {
+  for (int spine = from; sendChapters && spine < at && sent < CHAPTERS_PER_SLEEP; ++spine) {
     const auto item = epub.getSpineItem(spine);
     size_t size = 0;
     HeapByteBuffer html = item.href.empty() ? HeapByteBuffer{} : epub.readItemToPsram(item.href, size);
@@ -399,7 +400,7 @@ bool buildRequest(const std::string& bookPath, const bool spanish, std::string& 
 
   // This chapter so far: the chapter being read up to the saved position, when that moved enough.
   uint32_t currentBytes = 0;
-  if (at < count) {
+  if (sendCurrent && at < count) {
     const auto item = epub.getSpineItem(at);
     size_t size = 0;
     HeapByteBuffer html = item.href.empty() ? HeapByteBuffer{} : epub.readItemToPsram(item.href, size);
@@ -467,6 +468,82 @@ bool takePreviously(const std::string& title, Story& story) {
   story.readAt = now;
   if (!save(story)) LOG_ERR("STORY", "Could not note when this book was opened");
   return show;
+}
+
+namespace {
+constexpr char FORGET_PATH[] = "/.crossmux/story/forget.txt";
+
+bool writeForgets(const std::vector<std::string>& ids) {
+  if (ids.empty()) return !Storage.exists(FORGET_PATH) || Storage.remove(FORGET_PATH);
+  if (!Storage.exists(STORY_DIR) && !Storage.mkdir(STORY_DIR, true)) return false;
+  std::string raw;
+  for (const auto& id : ids) raw += id + "\n";
+  HalFile file;
+  if (!Storage.openFileForWrite("STORY", FORGET_PATH, file)) return false;
+  const bool ok = file.write(reinterpret_cast<const uint8_t*>(raw.data()), raw.size()) == raw.size();
+  return file.close() && ok;
+}
+}  // namespace
+
+std::vector<std::string> pendingForgets() {
+  std::vector<std::string> ids;
+  std::string raw;
+  if (!Storage.exists(FORGET_PATH) || !Storage.readFileToString("STORY", FORGET_PATH, 2048, raw)) return ids;
+  size_t start = 0;
+  while (start < raw.size()) {
+    size_t end = raw.find('\n', start);
+    if (end == std::string::npos) end = raw.size();
+    std::string id = raw.substr(start, end - start);
+    if (id.size() == 16 && std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+    start = end + 1;
+  }
+  return ids;
+}
+
+void forgotten(const std::vector<std::string>& sent) {
+  std::vector<std::string> ids = pendingForgets();
+  ids.erase(
+      std::remove_if(ids.begin(), ids.end(),
+                     [&sent](const std::string& id) { return std::find(sent.begin(), sent.end(), id) != sent.end(); }),
+      ids.end());
+  writeForgets(ids);
+}
+
+bool forget(const std::string& title) {
+  if (title.empty()) return false;
+  const std::string id = BookRatings::bookId(title);
+  const std::string path = pathFor(id);
+  if (Storage.exists(path.c_str()) && !Storage.remove(path.c_str())) return false;
+  std::vector<std::string> ids = pendingForgets();
+  if (std::find(ids.begin(), ids.end(), id) == ids.end()) ids.push_back(id);
+  if (ids.size() > 32) ids.erase(ids.begin(), ids.end() - 32);
+  LOG_INF("STORY", "Story forgotten here; the brain forgets it at the next sleep");
+  return writeForgets(ids);
+}
+
+int bookCount() {
+  int count = 0;
+  FsFile dir = Storage.open(STORY_DIR);
+  if (!dir || !dir.isDirectory()) {
+    dir.close();
+    return 0;
+  }
+  char name[64];
+  for (auto entry = dir.openNextFile(); entry; entry = dir.openNextFile()) {
+    entry.getName(name, sizeof(name));
+    const size_t len = strlen(name);
+    if (!entry.isDirectory() && len == 21 && strcmp(name + 16, ".json") == 0) ++count;
+    entry.close();
+  }
+  dir.close();
+  return count;
+}
+
+std::string titleOf(const std::string& path) {
+  if (!FsHelpers::hasEpubExtension(path) || !Storage.exists(path.c_str())) return {};
+  Epub epub(path, "/.crosspoint");
+  if (!epub.load(false, true, Epub::XLocationLoadMode::Skip)) return {};
+  return epub.getTitle();
 }
 
 void noteLeftOff(const std::string& title, const int spine, const std::string& chapter, const std::string& lastText) {

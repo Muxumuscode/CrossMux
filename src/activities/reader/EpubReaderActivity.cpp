@@ -4572,9 +4572,15 @@ void EpubReaderActivity::openAskMini() {
       openStory(StoryView::StorySoFar);
       return;
     }
-    // Answered offline from the memory kept at sleep when there is one; "Ask online" there asks MiniMux.
-    if (choice && choice->index == static_cast<int>(minimux::Preset::GoingOn) && openStory(StoryView::GoingOn)) return;
-    if (choice && choice->index == static_cast<int>(minimux::Preset::Characters) && openStory(StoryView::Characters)) {
+    // Answered offline from the memory kept at sleep when there is one (Settings > MiniMux > Answer Offline First);
+    // "Ask online" there asks MiniMux.
+    const bool offline = SETTINGS.minimuxOffline != 0;
+    if (offline && choice && choice->index == static_cast<int>(minimux::Preset::GoingOn) &&
+        openStory(StoryView::GoingOn)) {
+      return;
+    }
+    if (offline && choice && choice->index == static_cast<int>(minimux::Preset::Characters) &&
+        openStory(StoryView::Characters)) {
       return;
     }
     if (!choice || choice->index > TYPE_ROW) {
@@ -4622,6 +4628,7 @@ bool EpubReaderActivity::openStory(const StoryView view) {
   uint8_t preset = 0;
   switch (view) {
     case StoryView::StorySoFar:
+      title = std::string(tr(STR_STORY_SO_FAR)) + ": " + title;
       if (story.hasRecap()) {
         text = displayText(story);
       } else if (story.hasCurrent()) {

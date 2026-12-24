@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "CrossPointSettings.h"
 #include "CrossPointState.h"
 #include "WifiCredentialStore.h"
 #include "minimux/AskMini.h"
@@ -116,19 +117,27 @@ static bool keptWifi = false;  // set when run() left its own connection up
 
 bool takeKeptWifi() { return std::exchange(keptWifi, false); }
 
+int64_t lastSyncTime() { return lastSyncAt; }
+
 RunResult run(const std::string& currentBookPath, const bool keepWifiForNextSync) {
   RunResult result;
   keptWifi = false;
   const uint32_t t0 = millis();
   AskMini::Config config;
-  if (!Storage.exists(AskMini::CONFIG_PATH) || !AskMini::loadConfig(config) || !config.sleepSync) return result;
+  if (!Storage.exists(AskMini::CONFIG_PATH) || !AskMini::loadConfig(config)) return result;
+  // Settings > MiniMux: Sync at Sleep (the library; "sleep_sync": false in the setup file also turns it off), Story
+  // Memory and This Chapter So Far (the story).
+  const bool librarySync = config.sleepSync && SETTINGS.minimuxSleepSync;
+  const bool storyChapters = SETTINGS.minimuxStory;
+  const bool storyCurrent = SETTINGS.minimuxCurrent;
 
-  std::vector<std::string> paths = loadChanged();
-  if (isBook(currentBookPath) && std::find(paths.begin(), paths.end(), currentBookPath) == paths.end()) {
+  std::vector<std::string> paths = librarySync ? loadChanged() : std::vector<std::string>{};
+  if (librarySync && isBook(currentBookPath) && std::find(paths.begin(), paths.end(), currentBookPath) == paths.end()) {
     paths.push_back(currentBookPath);
   }
-  const std::string storyPath = storyBookPath(currentBookPath);
-  if (paths.empty() && storyPath.empty()) return result;
+  const std::string storyPath = storyChapters || storyCurrent ? storyBookPath(currentBookPath) : std::string();
+  const std::vector<std::string> forgets = StoryMemory::pendingForgets();
+  if (paths.empty() && storyPath.empty() && forgets.empty()) return result;
 
   const int64_t now = trustedtime::trustedNow();
   if (powerManager.getBatteryPercentage() < MIN_BATTERY ||
@@ -161,8 +170,10 @@ RunResult run(const std::string& currentBookPath, const bool keepWifiForNextSync
 
   // The story so far: the current book's newly finished chapters (minimux/StoryMemory.h).
   std::string storyBody, storyId;
-  if (!storyPath.empty()) StoryMemory::buildRequest(storyPath, config.spanish, storyBody, storyId);
-  if (!libraryReady && storyBody.empty()) return result;
+  if (!storyPath.empty()) {
+    StoryMemory::buildRequest(storyPath, config.spanish, storyChapters, storyCurrent, storyBody, storyId);
+  }
+  if (!libraryReady && storyBody.empty() && forgets.empty()) return result;
 
   const bool wasConnected = WiFi.status() == WL_CONNECTED;
   result.joinAttempted = !wasConnected;
@@ -175,6 +186,13 @@ RunResult run(const std::string& currentBookPath, const bool keepWifiForNextSync
         status = post(*http, config, "/library", sync.takeBatch(), REQUEST_TIMEOUT_MS);
         if (status == 200) sync.sent();
       }
+      // Books forgotten in Settings > MiniMux, before the story so a forgotten book starts over.
+      std::vector<std::string> sentForgets;
+      for (const auto& id : forgets) {
+        const std::string forgetBody = "{\"forget\":true,\"book\":{\"id\":\"" + id + "\"}}";
+        if (post(*http, config, "/story", forgetBody, REQUEST_TIMEOUT_MS) == 200) sentForgets.push_back(id);
+      }
+      if (!sentForgets.empty()) StoryMemory::forgotten(sentForgets);
       if (!storyBody.empty()) {
         std::string reply;
         storyStatus = post(*http, config, "/story", storyBody, STORY_TIMEOUT_MS, &reply);

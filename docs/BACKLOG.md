@@ -11,7 +11,7 @@ The MiniMux brain is the owner's private service; its own backlog lives with it.
 
 1. **Try the story so far on the T5** (built on `feat/story-so-far`): finish a chapter, sleep with Wi-Fi in reach, then
    check *Story so far*, the offline *What's going on?* and *Who are these characters?*, and the Previously page
-   (Settings > Reader > Previously Page). Watch the "story" rows in the Link app's Costs screen for the real cost.
+   (Settings > MiniMux > Previously Page), and the rest of the Settings > MiniMux tab. Watch the "story" rows in the Link app's Costs screen for the real cost.
 2. **Try on the T5 what is built but not seen** (merged in CrossMux#4): hearts on rated Library rows, *Mark as Finished*
    asking where the book was read, and Library plus Browse Files both in the Dashboard dock.
 3. **Small follow-ups to the ratings work** (not built) [checked]:
@@ -64,6 +64,37 @@ Open questions and checks:
 endpoint such as OpenRouter, or a webhook), a small reference proxy so the device holds only a revocable token, a local reading
 journal on the SD card for memory without any service, off by default with a clear notice that page text leaves the device.
 Voice only on boards with a microphone (the Metalio E-Ink 4 Plus is a candidate; check its specs).
+
+### MiniMux for anyone: an OpenRouter key instead of the brain (after the personal build)
+
+Goal: the same reading companion for someone who has no MiniMux brain, only their own OpenRouter API key. First test: an
+original Xteink X4 (`env:default`: ESP32-C3, no PSRAM, about 380 KB of RAM, a 6.4 MB app slot) that never talks to the
+brain. Today every MiniMux feature goes through the brain, which builds the prompts, calls OpenRouter, reads chapters
+into the story memory in the background and keeps the cost log [checked: `minimux/AskMini.cpp`, `SleepSync.cpp` only
+post to the configured brain URL].
+
+Already device-side, so it carries over as is: the Settings > MiniMux tab, the story files on SD, where you left off, the
+Previously page, and the offline *Story so far* / *What's going on?* / *Who are these characters?* screens.
+
+To build:
+1. **A Service choice in Settings > MiniMux:** MiniMux brain, or OpenRouter. The key and the model go in
+   `/.crossmux/minimux.json` (`"openrouter_key"`, `"model"`, default a cheap model such as `google/gemini-2.5-flash-lite`).
+   The key is pasted in the File Transfer web page, not typed on the reader, and never shown on screen. Suggest an
+   OpenRouter key with a credit limit as the spending cap.
+2. **The prompts on the reader:** move the reading prompt, the presets and the story prompts (chapter digest, this chapter
+   so far) into `lib/MiniMux`, so both builds share them. Call `https://openrouter.ai/api/v1/chat/completions` directly and
+   read `choices[0].message.content` and `usage.cost`.
+3. **Story memory without the brain:** nobody reads chapters in the background, so at sleep the reader waits for each
+   reply itself (about 5-15 s of Wi-Fi per chapter): one chapter per sleep, the memory kept only on SD.
+4. **What only the brain does today:** library sync and recommendations across devices (instead: send the SD library list
+   with *What should I read next?*), the cost log in the Link app (instead: a running total on MiniMux Status), and
+   anything tied to the owner's services (not offered).
+5. **The original X4's limits:** read chapter text in 8-12 KB pieces straight from the EPUB instead of a whole chapter in
+   PSRAM; do each call in the network boot like Ask does today, so TLS has the RAM; check `env:default`'s flash budget and
+   that MiniMux works there at all (it compiles in CI but was never run on an X4).
+6. **Privacy note in the setup:** the book text goes straight to OpenRouter and the model's provider.
+7. **Test on the X4:** setup with only a key, an Ask, a few sleeps of story memory, the Previously page, and the cost
+   on MiniMux Status.
 
 ## 3. Bugout Ink: the Bugout Kit emergency kit on e-paper (idea, not started) [checked: no Bugout code]
 
