@@ -157,8 +157,9 @@ product, so nothing below starts before then. When it does, the order is:
    "Not covered". The reader never writes medical text.
 4. **Reference pack:** a small library as EPUB or plain pages (Bugout's curated page list is about 450 pages; Ready.gov is
    US government text; check each source's licence before shipping it). Show the matching passages as evidence, with no
-   generated answer. Plain word match found the right page for about 8 of 28 blind questions, so it is a lookup aid, not a
-   replacement for the phone.
+   generated answer. In Bugout's blind test the hand-picked pages alone (searched with a small AI index on the PC, not
+   plain word match) led to 8 right answers of 28, against 20 for the full library search. Word match on these pages alone
+   has not been measured, so measure it first. It is a lookup aid, not a replacement for the phone.
 5. **Export from Bugout:** "Make an Ink pack" in the PC app, with pack size shown first (aim under 50 MB), then the
    go-bag checklist.
 6. **Later:** show the phone's Ask answer on the reader over local Wi-Fi so the answer stays on screen with no power.
