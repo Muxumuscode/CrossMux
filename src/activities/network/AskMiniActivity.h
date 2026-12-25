@@ -89,6 +89,10 @@ class AskMiniActivity final : public Activity {
   bool librarySent = false;  // a library batch reached MiniMux
   // A sync request instead of a question: the book to catch up (empty: the library only).
   bool syncRun = false;
+  bool checkRun = false;  // Settings > MiniMux > Check Key (a kind of syncRun: Continue, no follow-up)
+  bool direct = false;    // OpenRouter on the device's key: no brain, no library sync (minimux/Direct.h)
+  void runSyncDirect();
+  void runCheck();
   std::string syncBook;
   std::string progressText;  // State::Syncing: what is happening now
 

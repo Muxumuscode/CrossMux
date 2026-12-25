@@ -31,6 +31,7 @@
 #include "components/UITheme.h"
 #include "fontIds.h"
 #include "minimux/AskMini.h"
+#include "minimux/Direct.h"
 #include "minimux/LibrarySync.h"
 #include "minimux/SleepSync.h"
 #include "minimux/StoryMemory.h"
@@ -144,6 +145,10 @@ void AskMiniActivity::onEnter() {
     return;
   }
   syncRun = AskMini::isSyncRequest(request, syncBook);
+  checkRun = AskMini::isCheckRequest(request);
+  if (checkRun) syncRun = true;
+  direct = config.direct;
+  if (direct) libraryDone = true;  // the library sync is the brain's
   sdFontSystem.releaseForNetwork(renderer);
   connect();
 }
@@ -287,7 +292,11 @@ void AskMiniActivity::ask() {
   // (sys_untimeout, 2026-12-23). Pause the clock sync for the request and restart it after.
   trustedtime::stopSync();
   if (syncRun) {
-    runSync();
+    if (checkRun) {
+      runCheck();
+    } else {
+      runSync();
+    }
     return;
   }
   // "What should I read next?" needs the library as it is now: sync it before asking.
@@ -306,7 +315,9 @@ void AskMiniActivity::ask() {
     // The wolfSSL transport has no CA bundle yet (see SecureHttpClient.h), like every other HTTPS client here.
     http->setInsecure();
     http->setTimeout(REQUEST_TIMEOUT_MS);
-    if (http->begin(config.url)) {
+    if (config.direct) {
+      status = minimux::Direct::ask(*http, request, config.spanish, body);  // OpenRouter on the device's key
+    } else if (http->begin(config.url)) {
       http->addHeader("Content-Type", "application/json");
       http->addHeader("Accept", "application/json");
       http->addHeader(config.header, config.token);
@@ -667,6 +678,10 @@ void AskMiniActivity::showProgress(std::string text) {
 // Sync Now / "Catch up this book": the library, books forgotten in Settings, then the book's story caught up to
 // where the owner is (minimux/StoryMemory.h CatchUp). Ends on the story so far, or a line saying what happened.
 void AskMiniActivity::runSync() {
+  if (direct) {
+    runSyncDirect();
+    return;
+  }
   using namespace minimux::StoryMemory;
   AskMini::Config config;
   AskMini::loadConfig(config);
@@ -764,6 +779,89 @@ void AskMiniActivity::runSync() {
   {
     RenderLock lock(*this);
     progressText.clear();
+    state = State::Answer;
+    page = 0;
+    layout();
+  }
+  requestUpdate(true);
+}
+
+// Sync Now / "Catch up this book" on an OpenRouter key: the device reads the finished chapters into the memory
+// itself, one call each, then this chapter so far (StoryMemory::directCatchUp). No library: that is the brain's.
+void AskMiniActivity::runSyncDirect() {
+  using namespace minimux::StoryMemory;
+  AskMini::Config config;
+  AskMini::loadConfig(config);
+  forgotten(pendingForgets());  // a forgotten book's memory is gone from the SD card already; nothing else holds it
+  char line[96];
+  if (!http) http = makeUniqueNoThrow<freeink::SecureHttpClient>();
+  if (!http) {
+    fail(tr(STR_MEMORY_ERROR));
+    return;
+  }
+  double spent = 0;
+  const auto call = minimux::Direct::storyModel(*http, &spent);
+  const bool storyWanted = !syncBook.empty() && SETTINGS.minimuxStory;
+  DirectResult result;
+  if (storyWanted) {
+    result = directCatchUp(syncBook, config.spanish, minimux::Direct::chapterBytes(), call,
+                           [this, &line](const int done, const int total) {
+                             if (done > total) {
+                               snprintf(line, sizeof(line), "%s", tr(STR_SYNC_READING_CURRENT));
+                             } else {
+                               snprintf(line, sizeof(line), tr(STR_SYNC_DIGEST), done, total);
+                             }
+                             showProgress(line);
+                           });
+    LOG_INF("ASK", "Catch-up here: %d/%d chapters, current %d, failed %d, $%.4f", result.read, result.total,
+            result.current ? 1 : 0, result.failed ? 1 : 0, spent);
+  }
+  if (result.read > 0 || result.current) minimux::SleepSync::noteSynced(trustedtime::trustedNow());
+  trustedtime::startSync();
+
+  std::string text;
+  costLine.clear();
+  if (result.opened) {
+    Story story;
+    load(result.bookId, story);
+    if (story.hasRecap() || story.hasCurrent()) {
+      label = std::string(tr(STR_STORY_SO_FAR)) + ": " + result.title;
+      text = story.hasRecap() ? displayText(story) : previouslyText(story);
+      if (result.failed) text += "\n\n" + result.error;  // stopped part way: what is there, and why it stopped
+      costLine = throughLine(story);
+      if (SETTINGS.minimuxShowCost && spent > 0) {
+        snprintf(line, sizeof(line), "$%.4f", spent);
+        costLine = line;
+      }
+    } else {
+      label = tr(STR_MINIMUX_SYNC_NOW);
+      text = result.failed ? result.error : tr(STR_SYNC_STORY_FAILED);
+    }
+  } else {
+    label = tr(STR_MINIMUX_SYNC_NOW);
+    text = storyWanted ? tr(STR_SYNC_BOOK_UNREADABLE) : tr(STR_SYNC_DONE);
+  }
+  answer = std::move(text);
+  {
+    RenderLock lock(*this);
+    progressText.clear();
+    state = State::Answer;
+    page = 0;
+    layout();
+  }
+  requestUpdate(true);
+}
+
+// Settings > MiniMux > Check Key.
+void AskMiniActivity::runCheck() {
+  if (!http) http = makeUniqueNoThrow<freeink::SecureHttpClient>();
+  std::string text = http ? minimux::Direct::checkKey(*http) : std::string(tr(STR_MEMORY_ERROR));
+  trustedtime::startSync();
+  label = tr(STR_MINIMUX_CHECK_KEY);
+  costLine.clear();
+  answer = std::move(text);
+  {
+    RenderLock lock(*this);
     state = State::Answer;
     page = 0;
     layout();

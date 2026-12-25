@@ -51,6 +51,7 @@ enum class SettingAction {
   BatteryInfo,
   PrepareBooksCharging,
   MiniMuxSyncNow,  // InkMux: Settings > MiniMux
+  MiniMuxCheckKey,
   MiniMuxForgetStory,
   MiniMuxStatus,
   SystemDevice,
@@ -328,7 +329,8 @@ class SettingsActivity final : public Activity {
   StrId languageError = StrId::_COUNT;
   MenuNavigationNote menuNavigationNote;
 
-  static constexpr int categoryCount = inkmux::kPrime ? 5 : 4;  // InkMux Prime: MiniMux after System
+  // MiniMux after System, in every InkMux build: the public one uses it with an OpenRouter key (minimux/Direct.h).
+  static constexpr int categoryCount = 5;
   static constexpr int systemCategoryIndex = 3;
   static const StrId categoryNames[categoryCount];
 

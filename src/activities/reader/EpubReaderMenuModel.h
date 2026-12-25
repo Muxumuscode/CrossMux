@@ -175,6 +175,7 @@ struct ReaderDrawerAvailability {
   bool globalStatsEnabled = true;
   bool bookStatsEnabled = true;
   bool hasBookReaderOverrides = false;
+  bool askMini = false;  // MiniMux is set up: the brain (InkMux Prime) or an OpenRouter key (minimux/Direct.h)
 };
 
 struct ReaderDrawerTabCatalog {
@@ -216,9 +217,7 @@ constexpr ReaderDrawerCatalog makeReaderDrawerCatalog(const ReaderDrawerAvailabi
   layout.add(ReaderDrawerCatalogItem::EmbeddedStyle);
 
   auto& more = catalog[static_cast<size_t>(ReaderDrawerTab::More)];
-#if FREEINK_DEVICE_LILYGO && INKMUX_PRIME
-  more.add(ReaderDrawerCatalogItem::AskMini);  // InkMux Prime: MiniMux reading companion (src/InkMuxBuild.h)
-#endif
+  if (available.askMini) more.add(ReaderDrawerCatalogItem::AskMini);  // MiniMux reading companion
   if (available.hasDictionary) {
     more.add(ReaderDrawerCatalogItem::Lookup);
     more.add(ReaderDrawerCatalogItem::LookupHistory);

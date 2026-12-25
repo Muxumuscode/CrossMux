@@ -3,6 +3,7 @@
 #include <FsHelpers.h>
 #include <HalPowerManager.h>
 #include <HalStorage.h>
+#include <I18n.h>
 #include <Logging.h>
 #include <Memory.h>
 #include <SecureHttpClient.h>
@@ -20,6 +21,7 @@
 #include "WifiCredentialStore.h"
 #include "minimux/AskMini.h"
 #include "minimux/BookRatings.h"
+#include "minimux/Direct.h"
 #include "minimux/LibrarySync.h"
 #include "minimux/StoryMemory.h"
 
@@ -124,13 +126,59 @@ void noteSynced(const int64_t epochSeconds) {
   if (epochSeconds > 0) lastSyncAt = epochSeconds;
 }
 
+namespace {
+// On an OpenRouter key (minimux/Direct.h): no library, nothing to forget anywhere else, and the chapters are read
+// into the memory here, with the device's own calls. Wi-Fi is joined only when there is a call to make.
+RunResult runDirect(const AskMini::Config& config, const std::string& storyPath, const bool chapters,
+                    const bool current, const std::vector<std::string>& forgets, const int64_t now,
+                    const bool keepWifiForNextSync, const uint32_t t0) {
+  RunResult result;
+  if (!forgets.empty()) StoryMemory::forgotten(forgets);
+  if (storyPath.empty()) return result;
+  auto http = makeUniqueNoThrow<freeink::SecureHttpClient>();
+  if (!http) return result;
+  const bool wasConnected = WiFi.status() == WL_CONNECTED;
+  bool tried = false, joined = false;
+  double spent = 0;
+  const auto model = Direct::storyModel(*http, &spent);
+  const StoryMemory::CallModel call = [&](const std::string& system, const std::string& user, const bool json,
+                                          const int maxTokens, std::string& out) {
+    if (!tried) {
+      tried = true;
+      result.joinAttempted = !wasConnected;
+      joined = joinWifi();
+      LOG_INF("STORY", "Sleep story: Wi-Fi %d, free=%u maxAlloc=%u", joined ? 1 : 0, ESP.getFreeHeap(),
+              ESP.getMaxAllocHeap());
+    }
+    if (!joined) {
+      out = tr(STR_ASK_MINI_NETWORK_ERROR);
+      return false;
+    }
+    return model(system, user, json, maxTokens, out);
+  };
+  const auto story =
+      StoryMemory::directSleep(storyPath, config.spanish, chapters, current, Direct::chapterBytes(), call);
+  http->end();
+  http.reset();
+  if ((story.read > 0 || story.current) && now > 0) lastSyncAt = now;
+  if (tried && !wasConnected && joined && keepWifiForNextSync) {
+    keptWifi = result.keptWifi = true;  // Sync on Sleep reuses it; main.cpp turns it off
+  } else if (tried && !wasConnected) {
+    WiFi.disconnect(true);
+    WiFi.mode(WIFI_OFF);
+  }
+  LOG_INF("LIB", "Sleep story here: %d chapters, current %d, $%.4f, %u ms", story.read, story.current ? 1 : 0, spent,
+          static_cast<unsigned>(millis() - t0));
+  return result;
+}
+}  // namespace
+
 RunResult run(const std::string& currentBookPath, const bool keepWifiForNextSync) {
   RunResult result;
   keptWifi = false;
-  if (!inkmux::kPrime) return result;  // MiniMux is InkMux Prime only (src/InkMuxBuild.h)
   const uint32_t t0 = millis();
   AskMini::Config config;
-  if (!Storage.exists(AskMini::CONFIG_PATH) || !AskMini::loadConfig(config)) return result;
+  if (!AskMini::loadConfig(config)) return result;  // the brain (InkMux Prime) or an OpenRouter key
   // Settings > MiniMux: Sync at Sleep (the library; "sleep_sync": false in the setup file also turns it off), Story
   // Memory and This Chapter So Far (the story).
   const bool librarySync = config.sleepSync && SETTINGS.minimuxSleepSync;
@@ -152,6 +200,8 @@ RunResult run(const std::string& currentBookPath, const bool keepWifiForNextSync
     LOG_INF("LIB", "Sleep sync later: %u books waiting", static_cast<unsigned>(paths.size()));
     return result;
   }
+  if (config.direct)
+    return runDirect(config, storyPath, storyChapters, storyCurrent, forgets, now, keepWifiForNextSync, t0);
   if (paths.size() > MAX_CHANGED) paths.erase(paths.begin(), paths.end() - MAX_CHANGED);
 
   // The library: books whose status, progress or rating changed.

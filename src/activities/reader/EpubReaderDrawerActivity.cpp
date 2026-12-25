@@ -50,6 +50,7 @@
 #include "components/icons/touchHeaderIcons.h"
 #include "components/themes/TallScreen.h"
 #include "fontIds.h"
+#include "minimux/AskMini.h"
 #include "util/Dictionary.h"
 #include "util/DictionaryRegistry.h"
 #include "util/FontFamilyLabel.h"
@@ -512,9 +513,10 @@ EpubReaderDrawerActivity::EpubReaderDrawerActivity(
 }
 
 void EpubReaderDrawerActivity::refreshRootRows() {
-  const ReaderDrawerCatalog catalog = makeReaderDrawerCatalog(
-      {hasFootnotes, hasDictionary, hasBookmarks, hasClippings, showReadingPaceReset, stablePageCount > 0,
-       !mappedInput.hasTouchHardware(), globalStatsEnabled, bookStatsEnabled, hasBookReaderOverrides});
+  const ReaderDrawerCatalog catalog =
+      makeReaderDrawerCatalog({hasFootnotes, hasDictionary, hasBookmarks, hasClippings, showReadingPaceReset,
+                               stablePageCount > 0, !mappedInput.hasTouchHardware(), globalStatsEnabled,
+                               bookStatsEnabled, hasBookReaderOverrides, AskMini::isConfigured()});
   for (size_t tab = 0; tab < rootRows.size(); ++tab) {
     rootRows[tab].reserve(catalog[tab].count);
     rootRows[tab].assign(catalog[tab].items.begin(), catalog[tab].items.begin() + catalog[tab].count);

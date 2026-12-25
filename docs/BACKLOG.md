@@ -66,10 +66,19 @@ endpoint such as OpenRouter, or a webhook), a small reference proxy so the devic
 journal on the SD card for memory without any service, off by default with a clear notice that page text leaves the device.
 Voice only on boards with a microphone (the Metalio E-Ink 4 Plus is a candidate; check its specs).
 
-### MiniMux for anyone: an OpenRouter key instead of the brain (after the personal build)
+### MiniMux for anyone: an OpenRouter key instead of the brain (built 2026-12-24, not yet run on an X4)
 
-Since 2026-12-24 every MiniMux feature is in InkMux Prime only (`env:lilygo-prime`, `src/InkMuxBuild.h`); the public
-InkMux hides it. This item is what brings MiniMux back to the public build.
+**Status:** built in `src/minimux/Direct.cpp` (the OpenRouter client and the question prompts) and
+`StoryMemory::directSleep` / `directCatchUp` (chapters read on the device, one call each, streamed from the EPUB as
+text so a chapter's markup never sits in RAM). The key goes in from the web settings page into
+`/.crossmux/openrouter.json`; Settings > MiniMux has Model and Check Key. `env:default` (X4) builds at 97.0% flash.
+Chapter text per call: 40 KB with PSRAM, 20 KB without. Not yet seen: any call on an X4 (free heap during the sleep-time
+story call is the risk: the log line "Sleep story: Wi-Fi 1, free=... maxAlloc=..." shows it), and a real key end to end.
+Steps 1-6 below are done, with these differences: the key file is separate from `minimux.json`; there is no Service
+choice (Prime with the brain file uses the brain, anything else with a key uses OpenRouter); *What should I read next?*
+sends the titles MiniMux has a memory of, not the SD library. Step 7 (the X4 test) is open.
+
+Plan as written before the build:
 
 Goal: the same reading companion for someone who has no MiniMux brain, only their own OpenRouter API key. First test: an
 original Xteink X4 (`env:default`: ESP32-C3, no PSRAM, about 380 KB of RAM, a 6.4 MB app slot) that never talks to the

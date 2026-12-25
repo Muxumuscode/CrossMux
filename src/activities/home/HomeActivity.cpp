@@ -263,9 +263,8 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   if (games_slot::available()) {
     items.push({tr(STR_GAMES), UIIcon::Games, HomeMenuAction::Games});
   }
-#if FREEINK_DEVICE_LILYGO && INKMUX_PRIME  // MiniMux: InkMux Prime only (src/InkMuxBuild.h)
-  items.push({tr(STR_ASK_MINI), UIIcon::MiniMux, HomeMenuAction::AskMini});
-#endif
+  // MiniMux once it is set up: the brain (InkMux Prime) or an OpenRouter key (minimux/Direct.h)
+  if (AskMini::isConfigured()) items.push({tr(STR_ASK_MINI), UIIcon::MiniMux, HomeMenuAction::AskMini});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
@@ -297,9 +296,8 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
   if (games_slot::available()) {
     items.push({tr(STR_GAMES), UIIcon::Games, HomeMenuAction::Games});
   }
-#if FREEINK_DEVICE_LILYGO && INKMUX_PRIME  // MiniMux: InkMux Prime only (src/InkMuxBuild.h)
-  items.push({tr(STR_ASK_MINI), UIIcon::MiniMux, HomeMenuAction::AskMini});
-#endif
+  // MiniMux once it is set up: the brain (InkMux Prime) or an OpenRouter key (minimux/Direct.h)
+  if (AskMini::isConfigured()) items.push({tr(STR_ASK_MINI), UIIcon::MiniMux, HomeMenuAction::AskMini});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   return items;

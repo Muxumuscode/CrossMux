@@ -2,6 +2,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -123,6 +124,31 @@ void forgotten(const std::vector<std::string>& ids);
 int bookCount();
 // The title of the EPUB at `path` from its cache, empty when it cannot be read.
 std::string titleOf(const std::string& path);
+
+// MiniMux on an OpenRouter key (minimux/Direct.h): no brain, so the device reads the chapters into the memory
+// itself, one model call per chapter, and keeps the result in the same file. `call` makes one model call and
+// returns its text, or false with the screen text of what went wrong.
+using CallModel =
+    std::function<bool(const std::string& system, const std::string& user, bool json, int maxTokens, std::string& out)>;
+struct DirectResult {
+  bool opened = false;   // the book could be read (an EPUB opened before, with a saved position)
+  int total = 0;         // chapters to read
+  int read = 0;          // chapters read into the memory
+  bool current = false;  // this chapter so far was updated
+  bool failed = false;   // a model call failed; `error` says why
+  std::string error, bookId, title;
+};
+// At sleep: at most CHAPTERS_PER_SLEEP newly finished chapters (a book well under way starts CATCH_UP chapters
+// back), then this chapter so far when the position moved. `chapterBytes`: the most chapter text in one call.
+DirectResult directSleep(const std::string& bookPath, bool spanish, bool chapters, bool current, size_t chapterBytes,
+                         const CallModel& call);
+// Catching up (Sync Now, "Catch up this book"): every finished chapter not in the memory yet, from the first,
+// then this chapter so far. The memory is saved after each chapter, so an interrupted catch-up keeps its progress.
+// `progress(done, total)` before each chapter.
+DirectResult directCatchUp(const std::string& bookPath, bool spanish, size_t chapterBytes, const CallModel& call,
+                           const std::function<void(int done, int total)>& progress);
+// Titles of the books with a memory here, at most `max` ("What should I read next?" without the brain's library).
+std::vector<std::string> titles(size_t max);
 
 // For the reader, on close: where you left off, and the book closed now.
 void noteLeftOff(const std::string& title, int spine, const std::string& chapterTitle, const std::string& lastText);

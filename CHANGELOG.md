@@ -1,8 +1,10 @@
 ## [Unreleased] - InkMux (LilyGo T5 S3)
 
-InkMux was called CrossMux until 2026-12-24. Its MiniMux features (Ask MiniMux, library sync, the story so far, Settings > MiniMux) are now in the InkMux Prime build only (`pio run -e lilygo-prime`), because they need the owner's private MiniMux service.
+InkMux was called CrossMux until 2026-12-24. MiniMux's library sync and ratings sync need the owner's private MiniMux service and stay in the InkMux Prime build (`pio run -e lilygo-prime`); everything else in MiniMux works in every build with an OpenRouter key.
 
 ### Added
+
+- **MiniMux on your own OpenRouter key**, in every InkMux build and on every device (the X3/X4 included): open File Transfer, go to the web page it shows from a phone or computer, and paste the key under Settings > MiniMux > OpenRouter Key. The key is write-only there and never shown on the reader. MiniMux then shows on Home, in the reader's menu (More > Ask MiniMux) and as a shortcut action, and the device calls OpenRouter itself: the quick questions, typed questions and follow-ups, the story so far (chapters read into the memory at sleep, and all at once with *Catch up this book* or *Sync Now*), and the Previously page. Settings > MiniMux has a **Model** choice (Gemini 2.5 Flash Lite, the cheapest, or Gemini 2.5 Flash; *Other Model* on the web page takes any OpenRouter model id), **Check Key** (whether OpenRouter takes the key and what is left on it), and MiniMux Status shows what the key spent from this device today and this month. Answers and the story come in Spanish when the device is in Spanish (or with Answer Language). Give the key a monthly limit on openrouter.ai: the reader does not check server certificates yet. InkMux Prime with `/.crossmux/minimux.json` keeps using the owner's brain.
 
 - LilyGo T5-4.7 S3 Pro Lite support (`pio run -e lilygo`): parallel e-paper panel, GT911 touch, capacitive Home key, frontlight, RTC, and battery gauge.
 - Home themes size their covers, cards, and menu rows for the T5's taller 540x960 screen; other devices keep their layouts.

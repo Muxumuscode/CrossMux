@@ -870,11 +870,13 @@ inline std::vector<SettingInfo> buildReaderSettingsParentList(const std::vector<
 // InkMux: Settings > MiniMux. Its switches, then Sync Now, Forget This Book's Story and MiniMux Status.
 inline std::vector<SettingInfo> buildMiniMuxSettingsList(const std::vector<SettingInfo>& allSettings) {
   std::vector<SettingInfo> settings;
-  settings.reserve(10);
+  settings.reserve(14);
   for (const auto& setting : allSettings) {
-    if (setting.category == StrId::STR_CAT_MINIMUX) settings.push_back(setting);
+    // the OpenRouter key and model id are typed on the web settings page only
+    if (setting.category == StrId::STR_CAT_MINIMUX && setting.type != SettingType::STRING) settings.push_back(setting);
   }
   settings.push_back(SettingInfo::Action(StrId::STR_MINIMUX_SYNC_NOW, SettingAction::MiniMuxSyncNow));
+  settings.push_back(SettingInfo::Action(StrId::STR_MINIMUX_CHECK_KEY, SettingAction::MiniMuxCheckKey));
   settings.push_back(SettingInfo::Action(StrId::STR_MINIMUX_FORGET, SettingAction::MiniMuxForgetStory));
   settings.push_back(SettingInfo::Action(StrId::STR_MINIMUX_STATUS, SettingAction::MiniMuxStatus));
   return settings;
