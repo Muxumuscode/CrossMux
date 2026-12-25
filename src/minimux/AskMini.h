@@ -24,6 +24,13 @@ constexpr char LABEL_PATH[] = "/.crossmux/ask/question.txt";
 constexpr char ANSWER_PATH[] = "/.crossmux/ask/answer.txt";
 constexpr char LOOK_PATH[] = "/.crossmux/ask/look.json";
 
+// Marks at the start of a line of text shown by AskMiniActivity (2026-12-24): a heading (bold, space above), a
+// name (bold, its note on the next line) and a list line (left-aligned, never stretched). A blank line is half a
+// line of space. Only text built on the device carries them; answers from the brain have them removed.
+constexpr char MARK_HEADING = '\x01';
+constexpr char MARK_NAME = '\x02';
+constexpr char MARK_LIST = '\x03';
+
 // Set by the Ask MiniMux shortcut outside the reader and Home; Home opens Ask MiniMux on its next loop.
 inline bool openOnNextHome = false;
 

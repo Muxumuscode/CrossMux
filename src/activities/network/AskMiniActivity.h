@@ -61,7 +61,12 @@ class AskMiniActivity final : public Activity {
   std::string costLine;  // under the answer: what it cost and today's total, from the brain's reply
   std::vector<std::string> lines;
   size_t labelLineCount = 0;  // the first lines, drawn bold
-  std::vector<std::vector<std::string>> pages;
+  // Per line: LINE_BOLD, LINE_PLAIN (never stretched), LINE_GAP (half a line of space). See AskMini's marks.
+  std::vector<uint8_t> lineStyle;
+  std::vector<size_t> pageStarts;  // the first line of each page (pages hold different line counts)
+  static constexpr uint8_t LINE_BOLD = 1, LINE_PLAIN = 2, LINE_GAP = 4;
+  int pageCount() const { return static_cast<int>(pageStarts.size()); }
+  int textBottom() const;  // where the text area ends: above the cost line, if any, and the button
   int page = 0;
   int layoutWidth = 0;
   int layoutHeight = 0;

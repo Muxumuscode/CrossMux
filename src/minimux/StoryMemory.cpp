@@ -14,6 +14,7 @@
 
 #include "CrossPointSettings.h"
 #include "activities/reader/EpubReaderUtils.h"
+#include "minimux/AskMini.h"
 #include "minimux/BookRatings.h"
 
 namespace minimux::StoryMemory {
@@ -172,16 +173,37 @@ bool save(const Story& story) {
   return file.close() && ok;
 }
 
+namespace {
+// One person, place or thing: the name bold on its own line, the note under it (AskMini marks).
+void appendEntry(std::string& out, const Entry& e) {
+  out += AskMini::MARK_NAME;
+  out += e.name;
+  if (!e.note.empty()) {
+    out += "\n";
+    out += AskMini::MARK_LIST;
+    out += e.note;
+  }
+}
+}  // namespace
+
 std::string displayText(const Story& story) {
   std::string out = story.recap;
+  // the recap holds finished chapters; this chapter so far carries it up to where the owner stopped
+  if (story.hasCurrent()) {
+    if (!out.empty()) out += "\n\n";
+    out += AskMini::MARK_HEADING;
+    out += tr(STR_STORY_THIS_CHAPTER);
+    out += "\n";
+    out += story.currentSummary;
+  }
   const auto section = [&out](const char* heading, const std::vector<Entry>& entries) {
     if (entries.empty()) return;
     out += "\n\n";
+    out += AskMini::MARK_HEADING;
     out += heading;
     for (const auto& e : entries) {
-      out += "\n";
-      out += e.name;
-      if (!e.note.empty()) out += ": " + e.note;
+      out += "\n\n";
+      appendEntry(out, e);
     }
   };
   section(tr(STR_STORY_PEOPLE), story.people);
@@ -194,6 +216,7 @@ std::string previouslyText(const Story& story) {
   const auto part = [&out](const char* heading, const std::string& body) {
     if (body.empty()) return;
     if (!out.empty()) out += "\n\n";
+    out += AskMini::MARK_HEADING;
     out += heading;
     out += "\n";
     out += body;
@@ -212,9 +235,8 @@ std::string previouslyText(const Story& story) {
 std::string peopleText(const Story& story) {
   std::string out;
   for (const auto& e : story.people) {
-    if (!out.empty()) out += "\n";
-    out += e.name;
-    if (!e.note.empty()) out += ": " + e.note;
+    if (!out.empty()) out += "\n\n";
+    appendEntry(out, e);
   }
   return out;
 }

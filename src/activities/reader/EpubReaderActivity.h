@@ -627,7 +627,8 @@ class EpubReaderActivity final : public Activity {
   // False when there is nothing offline for `view` (the picker then asks online).
   bool openStory(StoryView view);
   void startStorySync();
-  bool previouslyPending = false;  // show the Previously page once the first page is up
+  // The Previously page is due: it opens before the first page is drawn (the render task skips the page meanwhile).
+  std::atomic<bool> previouslyPending{false};
   // On close: the last lines read, for the Previously page (offline).
   void noteStoryLeftOff();
   void sendAskMini(uint8_t preset, const std::string& typed, const std::string& label);

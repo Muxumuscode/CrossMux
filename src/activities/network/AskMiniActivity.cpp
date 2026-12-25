@@ -333,6 +333,12 @@ void AskMiniActivity::ask() {
     return;
   }
   answer = reply.text;
+  // the screen's marks are for text built on the device only
+  answer.erase(std::remove_if(answer.begin(), answer.end(),
+                              [](const char c) {
+                                return c == AskMini::MARK_HEADING || c == AskMini::MARK_NAME || c == AskMini::MARK_LIST;
+                              }),
+               answer.end());
   costLine.clear();
   {
     // What this answer cost and today's running total (answers plus the memory step), so a costly setting shows.
@@ -383,51 +389,94 @@ void AskMiniActivity::layout() {
   const int margin = std::max<int>(metrics.contentSidePadding, sideMargin);
   const int width = std::max(1, safe.width - 2 * margin);
   const auto measure = [this, font](const std::string& s) { return renderer.getTextWidth(font, s.c_str()); };
+  const auto measureBold = [this, font](const std::string& s) {
+    return renderer.getTextWidth(font, s.c_str(), EpdFontFamily::BOLD);
+  };
 
   lines.clear();
   lineEnds.clear();
+  lineStyle.clear();
   labelLineCount = 0;
+  const auto addGap = [&] {
+    if (lines.empty() || (lineStyle.back() & LINE_GAP)) return;
+    lines.emplace_back();
+    lineEnds.push_back(1);
+    lineStyle.push_back(LINE_GAP);
+  };
   // Wrap paragraph by paragraph and remember where each ends: a justified line is stretched to both margins,
-  // except the last line of a paragraph.
-  const auto addText = [&](const std::string& text) {
+  // except the last line of a paragraph. A blank line is half a line of space; AskMini's marks set the style.
+  const auto addText = [&](const std::string& text, const uint8_t base) {
     size_t start = 0;
     while (start <= text.size()) {
       size_t end = text.find('\n', start);
       if (end == std::string::npos) end = text.size();
-      auto paragraph = minimux::wrapLines(std::string_view(text).substr(start, end - start), width, measure);
-      if (paragraph.empty()) {
-        lines.emplace_back();
-        lineEnds.push_back(1);
-      }
-      for (size_t k = 0; k < paragraph.size(); ++k) {
-        lines.push_back(std::move(paragraph[k]));
-        lineEnds.push_back(k + 1 == paragraph.size() ? 1 : 0);
-      }
+      std::string_view paragraph = std::string_view(text).substr(start, end - start);
       start = end + 1;
+      if (paragraph.empty()) {
+        addGap();
+        continue;
+      }
+      uint8_t style = base;
+      if (paragraph.front() == AskMini::MARK_HEADING || paragraph.front() == AskMini::MARK_NAME) {
+        style |= LINE_BOLD | LINE_PLAIN;
+        paragraph.remove_prefix(1);
+      } else if (paragraph.front() == AskMini::MARK_LIST) {
+        style |= LINE_PLAIN;
+        paragraph.remove_prefix(1);
+      }
+      auto wrapped = (style & LINE_BOLD) ? minimux::wrapLines(paragraph, width, measureBold)
+                                         : minimux::wrapLines(paragraph, width, measure);
+      for (size_t k = 0; k < wrapped.size(); ++k) {
+        lines.push_back(std::move(wrapped[k]));
+        lineEnds.push_back(k + 1 == wrapped.size() ? 1 : 0);
+        lineStyle.push_back(style);
+      }
     }
     while (!lines.empty() && lines.back().empty()) {
       lines.pop_back();
       lineEnds.pop_back();
+      lineStyle.pop_back();
     }
   };
   if (state == State::Answer && !label.empty()) {
-    addText(label);
+    addText(label, LINE_BOLD | LINE_PLAIN);
     labelLineCount = lines.size();
-    lines.emplace_back();
-    lineEnds.push_back(1);
+    addGap();
   }
-  addText(answer);
+  addText(answer, 0);
 
   const Rect header = mappedInput.hasTouch() ? TouchHeaderBackButton::headerRect(renderer, mappedInput)
                                              : UITheme::getHeaderRect(renderer, metrics.headerHeight, safe);
   const int top = header.y + header.height + metrics.verticalSpacing;
   const int lineHeight = bodyLineHeight > 0 && bodyFont ? bodyLineHeight : renderer.getLineHeight(UI_BODY_FONT);
-  // The last row holds the "Ask more" button and the page indicator.
-  const int bottom = askMoreRect().y - metrics.verticalSpacing;
-  const size_t perPage = static_cast<size_t>(std::max(1, (bottom - top) / std::max(1, lineHeight)));
-  pages = minimux::paginate(lines, perPage);
-  if (pages.empty()) pages.emplace_back();
-  page = std::min(page, static_cast<int>(pages.size()) - 1);
+  // Pages by height: a gap is half a line, and a page never starts with one.
+  const int room = std::max(lineHeight, textBottom() - top);
+  pageStarts.assign(1, 0);
+  int used = 0;
+  for (size_t i = 0; i < lines.size(); ++i) {
+    const bool gap = (lineStyle[i] & LINE_GAP) != 0;
+    if (gap && used == 0) continue;
+    const int h = gap ? lineHeight / 2 : lineHeight;
+    if (used > 0 && used + h > room) {
+      if (gap) {
+        pageStarts.push_back(i + 1);
+        used = 0;
+        continue;
+      }
+      pageStarts.push_back(i);
+      used = 0;
+    }
+    used += h;
+  }
+  while (pageStarts.size() > 1 && pageStarts.back() >= lines.size()) pageStarts.pop_back();
+  page = std::min(page, pageCount() - 1);
+}
+
+int AskMiniActivity::textBottom() const {
+  const auto& metrics = UITheme::getInstance().getMetrics();
+  int bottom = askMoreRect().y - metrics.verticalSpacing;
+  if (!costLine.empty()) bottom -= renderer.getLineHeight(UI_10_FONT_ID) + metrics.verticalSpacing;
+  return bottom;
 }
 
 Rect AskMiniActivity::askMoreRect() const {
@@ -528,7 +577,7 @@ void AskMiniActivity::drawLine(const int font, const int x, const int width, con
 }
 
 void AskMiniActivity::nextPage() {
-  if (page + 1 >= static_cast<int>(pages.size())) return;
+  if (page + 1 >= pageCount()) return;
   ++page;
   requestUpdate();
 }
@@ -842,8 +891,6 @@ void AskMiniActivity::render(RenderLock&&) {
 
   const auto& metrics = UITheme::getInstance().getMetrics();
   const Rect safe = UITheme::getInstance().getScreenSafeArea(renderer, !mappedInput.hasTouch(), false);
-  const int x = safe.x + metrics.contentSidePadding;
-  const int width = std::max(1, safe.width - 2 * metrics.contentSidePadding);
   const Rect header = mappedInput.hasTouch() ? TouchHeaderBackButton::headerRect(renderer, mappedInput)
                                              : UITheme::getHeaderRect(renderer, metrics.headerHeight, safe);
   const char* heading = mode == Mode::Story || syncRun ? tr(STR_CAT_MINIMUX) : tr(STR_ASK_MINI);
@@ -872,41 +919,52 @@ void AskMiniActivity::render(RenderLock&&) {
   const int lineHeight = bodyLineHeight > 0 && bodyFont ? bodyLineHeight : renderer.getLineHeight(UI_BODY_FONT);
   const int textX = safe.x + std::max<int>(metrics.contentSidePadding, sideMargin);
   const int textWidth = std::max(1, safe.width - 2 * std::max<int>(metrics.contentSidePadding, sideMargin));
-  int y = header.y + header.height + metrics.verticalSpacing;
-  const size_t firstIndex = static_cast<size_t>(page) * pages[0].size();
-  const auto& current = pages[page];
-  for (size_t i = 0; i < current.size(); ++i) {
-    const bool bold = firstIndex + i < labelLineCount;
-    const size_t index = firstIndex + i;
-    drawLine(font, textX, textWidth, y, current[i], bold ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR,
-             index >= lineEnds.size() || lineEnds[index] != 0);
+  // the page, top right in the header
+  if (pageCount() > 1) {
+    char indicator[16];
+    snprintf(indicator, sizeof(indicator), "%d/%d", page + 1, pageCount());
+    const int indicatorWidth = renderer.getTextWidth(UI_10_FONT_ID, indicator);
+    renderer.drawText(UI_10_FONT_ID, header.x + header.width - indicatorWidth - metrics.contentSidePadding,
+                      header.y + (header.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2, indicator);
+  }
+
+  const int top = header.y + header.height + metrics.verticalSpacing;
+  int y = top;
+  const size_t first = pageStarts.empty() ? 0 : pageStarts[page];
+  const size_t last = page + 1 < pageCount() ? pageStarts[page + 1] : lines.size();
+  for (size_t i = first; i < last; ++i) {
+    const uint8_t style = lineStyle[i];
+    if (style & LINE_GAP) {
+      if (y > top) y += lineHeight / 2;
+      continue;
+    }
+    drawLine(font, textX, textWidth, y, lines[i], (style & LINE_BOLD) ? EpdFontFamily::BOLD : EpdFontFamily::REGULAR,
+             (style & LINE_PLAIN) || lineEnds[i] != 0);
     y += lineHeight;
   }
 
   const Rect more = askMoreRect();
+  // the cost, or what the story is as of, on its own line above the button
+  if (state == State::Answer && !costLine.empty()) {
+    const int infoY = more.y - metrics.verticalSpacing - renderer.getLineHeight(UI_10_FONT_ID);
+    const std::string info = renderer.truncatedText(UI_10_FONT_ID, costLine.c_str(), textWidth);
+    renderer.drawText(UI_10_FONT_ID, textX, infoY, info.c_str());
+  }
   {
+    // the face at the right end of the row, clear of the button however long its label is (Update now, Continue
+    // Reading at a large UI scale); left out when there is no room beside it
     const int faceSize = more.height;
-    drawMiniMuxFace(renderer, safe.x + (safe.width - faceSize) / 2, more.y, faceSize,
-                    state == State::Failed ? MiniMuxMood::Error : MiniMuxMood::Answer);
-    // the cost, right of the face
-    if (state == State::Answer && !costLine.empty()) {
-      const int costY = more.y + (more.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
-      renderer.drawText(UI_10_FONT_ID, safe.x + (safe.width + faceSize) / 2 + metrics.contentSidePadding, costY,
-                        costLine.c_str());
+    const int faceX = safe.x + safe.width - metrics.contentSidePadding - faceSize;
+    if (faceX >= more.x + more.width + metrics.contentSidePadding) {
+      drawMiniMuxFace(renderer, faceX, more.y, faceSize,
+                      state == State::Failed ? MiniMuxMood::Error : MiniMuxMood::Answer);
     }
   }
   if (mappedInput.hasTouch()) {
     renderer.drawRect(more.x, more.y, more.width, more.height, true);
-    const int textWidth = renderer.getTextWidth(UI_12_FONT_ID, buttonLabel(), EpdFontFamily::BOLD);
-    renderer.drawText(UI_12_FONT_ID, more.x + (more.width - textWidth) / 2, more.y + metrics.verticalSpacing,
+    const int labelWidth = renderer.getTextWidth(UI_12_FONT_ID, buttonLabel(), EpdFontFamily::BOLD);
+    renderer.drawText(UI_12_FONT_ID, more.x + (more.width - labelWidth) / 2, more.y + metrics.verticalSpacing,
                       buttonLabel(), true, EpdFontFamily::BOLD);
-  }
-  if (pages.size() > 1) {
-    char indicator[32];
-    snprintf(indicator, sizeof(indicator), tr(STR_SYNC_PAGE_TOTAL_FORMAT), page + 1, static_cast<int>(pages.size()));
-    const int indicatorWidth = renderer.getTextWidth(UI_10_FONT_ID, indicator);
-    const int footerY = more.y + (more.height - renderer.getLineHeight(UI_10_FONT_ID)) / 2;
-    renderer.drawText(UI_10_FONT_ID, x + width - indicatorWidth, footerY, indicator);
   }
   if (!mappedInput.hasTouch()) {
     const auto hints =

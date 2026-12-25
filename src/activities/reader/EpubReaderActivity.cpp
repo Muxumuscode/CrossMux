@@ -3778,10 +3778,11 @@ void EpubReaderActivity::flushPendingSyncMark() {
 }
 
 void EpubReaderActivity::loop() {
-  if (previouslyPending && firstOpenPagePresented.load(std::memory_order_acquire) &&
-      !mappedInput.hasPendingActivity()) {
-    previouslyPending = false;
-    openStory(StoryView::Previously);
+  // Previously comes first, before the page (the owner's choice, 2026-12-24): opening or waking into a book after
+  // time away shows it, and the page is drawn once it is closed.
+  if (previouslyPending.load(std::memory_order_acquire) && !mappedInput.hasPendingActivity()) {
+    previouslyPending.store(false, std::memory_order_release);
+    if (!openStory(StoryView::Previously)) requestUpdate(true);
     return;
   }
   if (recentBookUpdatePending && firstOpenPagePresented.load(std::memory_order_acquire) &&
@@ -4657,6 +4658,7 @@ bool EpubReaderActivity::openStory(const StoryView view) {
     case StoryView::Previously:
       title = std::string(tr(STR_STORY_PREVIOUSLY)) + ": " + title;
       text = previouslyText(story);
+      online = tr(STR_CONTINUE_READING);  // the button just closes it: the page follows
       break;
     case StoryView::GoingOn:
       if (!story.hasRecap() && !story.hasCurrent()) return false;
@@ -7455,6 +7457,8 @@ void EpubReaderActivity::render(RenderLock&& lock) {
   if (!epub) {
     return;
   }
+  // The Previously page opens first (loop()); the page is drawn when it closes.
+  if (previouslyPending.load(std::memory_order_acquire)) return;
   // A dictionary swap can restore fewer optional SD sizes under low memory.
   // Its new identity invalidates disk caches; reconcile the live section too.
   // A registered built-in safe-mode fallback remains usable.
