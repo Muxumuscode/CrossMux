@@ -1,6 +1,7 @@
 #include "SettingsList.h"
 
 #include "ButtonNames.h"
+#include "minimux/Direct.h"
 #include "sync/DocumentMatching.h"
 #include "util/ImageDisplayMode.h"
 
@@ -175,6 +176,17 @@ void forEachBaseSetting(SettingVisitor visitor, void* context) {
                         "minimuxLanguage", StrId::STR_CAT_MINIMUX));
   add(SettingInfo::Toggle(StrId::STR_MINIMUX_SHOW_COST, &CrossPointSettings::minimuxShowCost, "minimuxShowCost",
                           StrId::STR_CAT_MINIMUX));
+  add(SettingInfo::Enum(StrId::STR_MINIMUX_MODEL, &CrossPointSettings::minimuxModel,
+                        {StrId::STR_MINIMUX_MODEL_LITE, StrId::STR_MINIMUX_MODEL_FLASH}, "minimuxModel",
+                        StrId::STR_CAT_MINIMUX));
+  // The key and Other Model are typed on the web settings page, never on the device (buildMiniMuxSettingsList).
+  // The key is write-only there: the page gets "" and whether one is set (CrossPointWebServer).
+  add(SettingInfo::DynamicString(
+      StrId::STR_MINIMUX_KEY, [] { return std::string(); }, [](const std::string& v) { minimux::Direct::setKey(v); },
+      "minimuxKey", StrId::STR_CAT_MINIMUX));
+  add(SettingInfo::DynamicString(
+      StrId::STR_MINIMUX_MODEL_OTHER, [] { return minimux::Direct::otherModel(); },
+      [](const std::string& v) { minimux::Direct::setOtherModel(v); }, "minimuxModelOther", StrId::STR_CAT_MINIMUX));
 
   // --- Controls ---
 #if CROSSINK_APP_CAP_TOUCH

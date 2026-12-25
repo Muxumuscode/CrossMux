@@ -62,6 +62,7 @@
 #include "html/SettingsPageHtml.generated.h"
 #include "html/StyleCss.generated.h"
 #include "html/js/jszip_minJs.generated.h"
+#include "minimux/Direct.h"
 #include "sync/BookSyncFile.h"
 #include "sync/SyncPending.h"
 #include "util/BookCacheUtils.h"
@@ -2046,6 +2047,11 @@ void CrossPointWebServer::handleGetSettings() const {
         // binary bytes that make the whole JSON response unparsable.
         if (strcmp(s.key, "koPassword") == 0) {
           doc["value"] = "";
+        } else if (strcmp(s.key, "minimuxKey") == 0) {
+          // The OpenRouter key is write-only too: the page only learns whether one is set.
+          doc["value"] = "";
+          doc["secret"] = true;
+          doc["isSet"] = minimux::Direct::hasKey();
         } else if (s.stringGetter) {
           doc["value"] = s.stringGetter();
         } else if (s.stringMaxLen > 0) {

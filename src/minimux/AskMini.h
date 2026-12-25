@@ -38,13 +38,17 @@ inline bool openOnNextHome = false;
 constexpr uint32_t FROM_HOME = 0;
 constexpr uint32_t FROM_READER = 1;
 
+// Two ways to reach a model (2026-12-24): InkMux Prime with CONFIG_PATH talks to the owner's brain; otherwise an
+// OpenRouter key typed on the web settings page makes the device call OpenRouter itself (minimux/Direct.h).
 struct Config {
   std::string url;  // full /ask URL; a bare service address gets "/ask" appended
   std::string token;
   std::string header = "X-Device-Token";
   bool spanish = false;
-  bool sleepSync = true;  // send changed books to MiniMux at sleep
-  bool valid() const { return !url.empty() && !token.empty(); }
+  bool sleepSync = true;  // send changed books to MiniMux at sleep (the brain's library; never on a key)
+  bool direct = false;    // OpenRouter on the device's own key
+  std::string model;      // direct: the OpenRouter model id
+  bool valid() const { return direct || (!url.empty() && !token.empty()); }
 };
 bool loadConfig(Config& out);
 bool isConfigured();
@@ -63,6 +67,9 @@ bool saveRequestBody(const std::string& body, const std::string& label);
 // catches up the story of the EPUB at `bookPath` (empty: the library only), and shows the story so far.
 bool saveSyncRequest(const std::string& bookPath, const std::string& label);
 bool isSyncRequest(const std::string& body, std::string& bookPath);
+// Settings > MiniMux > Check Key: the network boot asks OpenRouter about the key and shows the result.
+bool saveCheckRequest(const std::string& label);
+bool isCheckRequest(const std::string& body);
 
 // A typed follow-up to the request in `body`: the same book and passage, the new words as the question, no preset.
 // The brain keeps the recent exchanges, so the follow-up reads as part of the same conversation. False when `body`

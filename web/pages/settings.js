@@ -55,9 +55,14 @@ let allSettings = [];
     }
 
     if (setting.type === 'string') {
-      const inputType = setting.name.toLowerCase().includes('password') ? 'password' : 'text';
+      const secret = setting.secret === true;
+      const inputType = secret || setting.name.toLowerCase().includes('password') ? 'password' : 'text';
       const val = setting.value || '';
+      // A secret (the OpenRouter key) is never sent back: blank keeps the one that is set.
+      const placeholder = secret ? (setting.isSet ? '(set, unchanged)' : 'sk-or-...') : '';
       return '<input type="' + inputType + '" id="' + id + '" value="' + escapeHtml(val) + '"' +
+        (placeholder ? ' placeholder="' + escapeHtml(placeholder) + '"' : '') +
+        (secret ? ' autocomplete="off" spellcheck="false"' : '') +
         ' oninput="handleSettingChanged(\'' + setting.key + '\')">';
     }
 

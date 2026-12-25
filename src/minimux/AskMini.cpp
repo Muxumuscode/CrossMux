@@ -4,6 +4,7 @@
 #include <Epub/Page.h>
 #include <Epub/Section.h>
 #include <HalStorage.h>
+#include <I18n.h>
 #include <Logging.h>
 
 #include <algorithm>
@@ -12,6 +13,7 @@
 
 #include "CrossPointSettings.h"
 #include "InkMuxBuild.h"
+#include "minimux/Direct.h"
 
 namespace AskMini {
 namespace {
@@ -69,9 +71,33 @@ void appendPageText(const Page& page, std::string& out, bool& joinNext) {
 }
 }  // namespace
 
+namespace {
+// No brain: an OpenRouter key typed on the web settings page (minimux/Direct.h).
+bool loadDirect(Config& out) {
+  out = Config{};
+  if (!minimux::Direct::hasKey()) return false;
+  out.direct = true;
+  out.sleepSync = false;  // the library sync is the brain's
+  out.model = minimux::Direct::model();
+  // Settings > MiniMux > Answer Language; Auto follows the device's language.
+  if (SETTINGS.minimuxLanguage == CrossPointSettings::MINIMUX_LANG_EN) {
+    out.spanish = false;
+  } else if (SETTINGS.minimuxLanguage == CrossPointSettings::MINIMUX_LANG_ES) {
+    out.spanish = true;
+  } else {
+    out.spanish = strncmp(I18N.getCode(), "es", 2) == 0;
+  }
+  return true;
+}
+}  // namespace
+
 bool loadConfig(Config& out) {
   std::string raw;
-  if (!Storage.exists(CONFIG_PATH) || !Storage.readFileToString("ASK", CONFIG_PATH, CONFIG_CAP, raw)) return false;
+  // The brain is InkMux Prime's; any build with a key and no brain file calls OpenRouter itself.
+  if (!inkmux::kPrime || !Storage.exists(CONFIG_PATH) ||
+      !Storage.readFileToString("ASK", CONFIG_PATH, CONFIG_CAP, raw)) {
+    return loadDirect(out);
+  }
   JsonDocument doc;
   if (deserializeJson(doc, raw) != DeserializationError::Ok) {
     LOG_ERR("ASK", "%s is not valid JSON", CONFIG_PATH);
@@ -100,7 +126,6 @@ bool loadConfig(Config& out) {
 }
 
 bool isConfigured() {
-  if (!inkmux::kPrime) return false;  // MiniMux is InkMux Prime only (src/InkMuxBuild.h)
   Config config;
   return loadConfig(config);
 }
@@ -165,6 +190,10 @@ bool isSyncRequest(const std::string& body, std::string& bookPath) {
   bookPath = doc["sync"]["book"] | "";
   return true;
 }
+
+bool saveCheckRequest(const std::string& label) { return saveRequestBody("{\"check\":true}", label); }
+
+bool isCheckRequest(const std::string& body) { return body.rfind("{\"check\"", 0) == 0; }
 
 bool loadRequest(std::string& body, std::string& label) {
   body.clear();

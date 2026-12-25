@@ -117,11 +117,7 @@ inline bool isActionAvailable(const uint8_t action) {
   if (action == CrossPointSettings::TOGGLE_TOUCHSCREEN || action == CrossPointSettings::TOGGLE_PAGE_TURN_GESTURES)
     return gpio.hasTouch();
   if (action == CrossPointSettings::HOME_READER || action == CrossPointSettings::BACK_HOME) return true;
-#if FREEINK_DEVICE_LILYGO && INKMUX_PRIME  // MiniMux: InkMux Prime only (src/InkMuxBuild.h)
-  if (action == CrossPointSettings::ASK_MINIMUX) return true;
-#else
-  if (action == CrossPointSettings::ASK_MINIMUX) return false;
-#endif
+  if (action == CrossPointSettings::ASK_MINIMUX) return true;  // says how to set it up when it is not
   if (action < CrossPointSettings::QUICK_ACTION_SLOT_ACTION_COUNT) {
     return action != CrossPointSettings::TOGGLE_TILT_PAGE_TURN || supportsTiltPageTurn();
   }

@@ -69,6 +69,7 @@
 #include "components/icons/frontlightHeaderIcons.h"
 #include "fontIds.h"
 #include "minimux/AskMini.h"
+#include "minimux/Direct.h"
 #include "minimux/SleepSync.h"
 #include "minimux/StoryMemory.h"
 #include "util/DictionaryRegistry.h"
@@ -100,12 +101,8 @@ StrId uiFontErrorString(const FontLoadError error) {
 }  // namespace
 
 const StrId SettingsActivity::categoryNames[categoryCount] = {StrId::STR_CAT_DISPLAY, StrId::STR_CAT_READER,
-                                                              StrId::STR_CAT_CONTROLS, StrId::STR_CAT_SYSTEM
-#if INKMUX_PRIME
-                                                              ,
-                                                              StrId::STR_CAT_MINIMUX
-#endif
-};
+                                                              StrId::STR_CAT_CONTROLS, StrId::STR_CAT_SYSTEM,
+                                                              StrId::STR_CAT_MINIMUX};
 
 namespace {
 constexpr int systemVersionFooterSideMargin = 20;
@@ -1781,6 +1778,31 @@ void SettingsActivity::toggleCurrentSetting() {
         requestUpdate();
         break;
       }
+      case SettingAction::MiniMuxCheckKey: {
+        // Whether OpenRouter takes the key typed on the web page, and what is left on it (network boot).
+        if (!minimux::Direct::hasKey()) {
+          GUI.drawPopup(renderer, tr(STR_ASK_MINI_NOT_SET_UP));
+          delay(1800);
+          requestUpdate();
+          break;
+        }
+        SETTINGS.saveToFile();
+        AskMini::clearLook();
+        if (!AskMini::saveCheckRequest(tr(STR_MINIMUX_CHECK_KEY))) {
+          GUI.drawPopup(renderer, tr(STR_ASK_MINI_SAVE_FAILED));
+          delay(1800);
+          requestUpdate();
+          break;
+        }
+        auto handoff = makeUniqueNoThrow<AskMiniActivity>(renderer, mappedInput, AskMiniActivity::Mode::Handoff,
+                                                          AskMini::FROM_HOME);
+        if (handoff) {
+          activityManager.replaceActivity(std::move(handoff));
+          return;
+        }
+        requestUpdate();
+        break;
+      }
       case SettingAction::MiniMuxForgetStory: {
         // The book last opened in the reader.
         const std::string title = minimux::StoryMemory::titleOf(APP_STATE.openEpubPath);
@@ -1806,7 +1828,14 @@ void SettingsActivity::toggleCurrentSetting() {
         std::string text;
         char line[220];
         AskMini::Config config;
-        if (Storage.exists(AskMini::CONFIG_PATH) && AskMini::loadConfig(config) && config.valid()) {
+        if (AskMini::loadConfig(config) && config.direct) {
+          snprintf(line, sizeof(line), tr(STR_MINIMUX_STATUS_DIRECT), config.model.c_str());
+          text = line;
+          snprintf(line, sizeof(line), tr(STR_MINIMUX_STATUS_SPENT), minimux::Direct::spentToday(),
+                   minimux::Direct::spentMonth());
+          text += "\n";
+          text += line;
+        } else if (config.valid()) {
           // the brain's host only: never the token
           std::string host = config.url;
           const size_t scheme = host.find("://");
