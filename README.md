@@ -1,15 +1,88 @@
 # InkMux
 
-> **InkMux is a build of [CrossInk](https://github.com/uxjulia/CrossInk) for the LilyGo T5-4.7 S3 Pro Lite.**
+> **InkMux is an e-reader firmware built on [CrossInk](https://github.com/uxjulia/CrossInk).** It started as a port of
+> CrossInk to the LilyGo T5-4.7 S3 Pro Lite and grew a reading companion, MiniMux, that answers questions about the
+> book you're reading and remembers the story for you.
 > It was called CrossMux until 2026-12-24, renamed so it is not confused with the unrelated
 > [0x1abin/crossmux](https://github.com/0x1abin/crossmux).
 >
-> I love CrossInk. Its typography, reading stats, and attention to detail are why I wanted it on a bigger
-> screen, so this fork exists only to bring it to the LilyGo T5. It is not an official CrossInk release and is
-> not supported by the CrossInk or CrossPoint maintainers, so please don't report InkMux issues to them.
-> Everything below the line is CrossInk's own README, kept as-is.
+> InkMux is not an official CrossInk release and is not supported by the CrossInk or CrossPoint maintainers, so
+> please don't report InkMux issues to them. Everything below the line is CrossInk's own README, kept as-is.
 
-### What InkMux adds
+## Why InkMux exists
+
+I love CrossInk. Its typography, reading stats and attention to detail are why I wanted it on a bigger screen, so
+InkMux began as CrossInk on the LilyGo T5's 4.7-inch, 540x960 panel.
+
+Then came the thing an e-reader doesn't do: help you read. Long series have dozens of characters, books get put down
+for a week, and a dense page sometimes needs explaining. A phone could answer, but you'd have to leave the book. So
+InkMux adds **MiniMux**, a companion that works from inside the reader, never spoils what's ahead, and keeps a running
+memory of each book so you can pick it back up.
+
+InkMux stays close to CrossInk on purpose: the reading engine, fonts and stats are CrossInk's, and each CrossInk
+release is merged in (currently based on CrossInk v2.1.0).
+
+## What's different from CrossInk
+
+| | CrossInk | InkMux |
+|---|---|---|
+| Devices | Xteink X3/X4 family, Seeed Sticky, EEGO A4, BOOX Picco | The same, plus the **LilyGo T5-4.7 S3 Pro Lite** (the main target) |
+| Reading companion | None | **MiniMux**: ask about the page, the story so far, who's who, a *Previously* page |
+| Book ratings | None | Rate a book (*Loved it* to *Didn't finish it*), hearts in the Library, "where did you read it?" when marking a book finished |
+| Reading Stats | Device and all-device stats | Adds a **Year in Reading** page |
+| T5 hardware | Not supported | Touch, Home key, side-key navigation, frontlight, battery gauge, deep-sleep fixes |
+| T5 extras | | Dashboard dock and lifetime totals, *Reading Strip* sleep screen, Battery page, power off on timeout, safe mode, a Game Boy player in its own slot (InkMux Games) |
+| Updates (T5) | CrossInk releases | [InkMux releases](https://github.com/Muxumuscode/InkMux/releases) |
+| Languages | CrossInk's translations | Same, with every InkMux screen in Spanish too |
+
+## MiniMux, the reading companion
+
+From the reader's menu (**More > Ask MiniMux**), from Home, or from any shortcut:
+
+- **Quick questions:** *What's going on?*, *Explain this page* and *Who are these characters?*, plus your own typed
+  question and follow-ups (*Ask more*). MiniMux sees the text up to your page and nothing after it.
+- **The story so far:** a spoiler-safe recap of each book, with the people and the places and things met so far.
+  It's built from the chapters you finish, a little at each sleep, or all at once with *Catch up this book*.
+- **Previously:** open a book after time away (3 hours by default) and the recap and *this chapter so far* come up
+  before the page.
+- **Offline first:** the story, *What's going on?* and *Who are these characters?* answer from the saved memory with
+  no Wi-Fi. A network question takes the reader's Wi-Fi for a few seconds and returns to the same page.
+- **In your language:** answers and the story follow the device's language (English or Spanish), or Settings >
+  MiniMux > Answer Language.
+
+### Set it up with your own OpenRouter key
+
+MiniMux needs an [OpenRouter](https://openrouter.ai) API key. Nothing else to run, and no account with me.
+
+1. On openrouter.ai, add credit and create a key. Give it a monthly limit (a few dollars is plenty).
+2. On the reader, open **File Transfer**, go to the web address it shows from a phone or computer, open
+   **Settings**, and paste the key under **MiniMux > OpenRouter Key**. The key is never shown on the reader, and
+   the web page only shows whether one is set.
+3. On the reader, **Settings > MiniMux > Check Key** confirms OpenRouter takes it and shows what's left on it.
+
+**Cost.** The default model, Gemini 2.5 Flash Lite, costs less than a tenth of a cent a question and a few cents to
+read a whole novel into the story memory. *Show Cost* puts each answer's cost under it, and MiniMux Status shows
+today's and this month's spend. Settings > MiniMux > Model can switch to Gemini 2.5 Flash, and *Other Model* on the
+web page takes any OpenRouter model id.
+
+**Privacy.** The text before your position (about 12 KB for a question, the finished chapters for the story) goes to
+OpenRouter and the model's provider. The story memory and your answers stay on the SD card. The reader doesn't check
+server certificates yet, which is one more reason to give the key a limit.
+
+## Builds
+
+- **InkMux** (`pio run -e lilygo`): the public T5 firmware, with MiniMux on your OpenRouter key.
+- **InkMux Prime** (`pio run -e lilygo-prime`): my personal build. With its setup file on the SD card, MiniMux talks
+  to my own assistant service instead, which adds library and ratings sync and "what should I read next?" from the
+  whole library. Without that file it works like the public build.
+- **Xteink X3/X4** (`pio run -e default`): the same code builds for the X3/X4 with MiniMux on a key (97% of the app
+  slot). It has not been run on an X4 yet, there is no InkMux release file for it, and its *Check for Updates* still
+  points to CrossInk's releases, which would replace InkMux with plain CrossInk.
+
+Prebuilt T5 firmware: [Releases](https://github.com/Muxumuscode/InkMux/releases). Build and setup notes:
+[docs/development/lilygo-t5s3.md](./docs/development/lilygo-t5s3.md). What's next: [docs/BACKLOG.md](./docs/BACKLOG.md).
+
+### What InkMux adds on the T5
 
 - A `lilygo` build target for the T5-4.7 S3 Pro Lite: 540x960 16-gray e-paper, GT911 touch, capacitive Home key,
   frontlight, RTC, and battery gauge.
@@ -21,17 +94,11 @@
   pages forward by default, and pressing both together is an assignable combo (screenshot by default).
 - A `Custom + Reading Strip` sleep screen: your sleep image across the top, with the current book's progress,
   time left, and chapter underneath.
+- A Battery page with live fuel-gauge readings, an option to power off instead of sleeping when the timer runs out,
+  and safe mode (hold IO48 and press BOOT to wake) for recovering from a bad setting or plugin.
+- **Games** on Home: InkMux Games, a separate Game Boy player in its own 3.4 MB slot, updatable from the SD card.
 - T5 deep-sleep and frontlight fixes, carried in [Muxumuscode/freeink-sdk](https://github.com/Muxumuscode/freeink-sdk/tree/t5s3-hw-port) (`t5s3-hw-port`).
 - USB developer tools in `scripts/lilygo/`.
-
-**Two builds.** `pio run -e lilygo` is InkMux, for anyone. `pio run -e lilygo-prime` is InkMux Prime, my personal build:
-the same firmware plus MiniMux, a reading companion that talks to my own private assistant service (Ask MiniMux, the
-story so far, the Previously page, Settings > MiniMux). Without that service MiniMux has nothing to talk to, so the
-public build leaves it out (`src/InkMuxBuild.h`). A MiniMux that works with your own OpenRouter key is planned
-([docs/BACKLOG.md](./docs/BACKLOG.md)).
-
-Prebuilt firmware: [Releases](https://github.com/Muxumuscode/InkMux/releases). Build and setup notes:
-[docs/development/lilygo-t5s3.md](./docs/development/lilygo-t5s3.md).
 
 ### Credits
 
