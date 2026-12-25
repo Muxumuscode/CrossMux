@@ -63,8 +63,8 @@ both.
    C:\pio\penv\Scripts\pio.exe run -e default                             # X4 regression check
    ```
 
-   `-e lilygo-prime` builds InkMux Prime, the owner's personal build: the same firmware plus MiniMux
-   (`src/InkMuxBuild.h`). Flash it with `scripts\lilygo\flash_t5.ps1 -Env lilygo-prime`. Its update file is
+   `-e lilygo-prime` builds InkMux Prime, the owner's personal build: the same firmware, with MiniMux talking
+   to the owner's brain when `/.crossmux/minimux.json` is on the card (`src/InkMuxBuild.h`). Flash it with `scripts\lilygo\flash_t5.ps1 -Env lilygo-prime`. Its update file is
    `inkmux-prime-t5-app.bin`, the public build's `inkmux-t5-app.bin`, so neither updates itself to the other.
 
 **No USB Drive on the T5.** USB Drive needs pioarduino's prebuilt
@@ -257,8 +257,9 @@ move a highlight across the dock. Reader menus still use the reader mapping.
 
 ## Ask MiniMux (MiniMux reading companion)
 
-Ask MiniMux sends a question about the book to the owner's MiniMux brain and shows
-the answer. In a book: reader menu > More > **Ask MiniMux**, then *What's going
+Ask MiniMux sends a question about the book to a model and shows the answer. Every
+build can use an OpenRouter key (below); InkMux Prime uses the owner's MiniMux brain
+instead when its setup file is on the card. In a book: reader menu > More > **Ask MiniMux**, then *What's going
 on?*, *Explain this page*, *Who are these characters?* or *Type a question*.
 On Home (menu and Dashboard dock): **Ask MiniMux** for a typed question with no
 book, or the **Last answer**. Under any answer, **Ask more** (touch button, or
@@ -279,7 +280,15 @@ freed again before an *Ask more*. The MiniMux face (`src/components/MiniMuxFace.
 drawn in code) is the Home icon, thinks while the brain works, and smiles under
 the answer.
 
-Setup: put `/.crossmux/minimux.json` on the SD card. It is never in git:
+Setup with an OpenRouter key (every build): open File Transfer, and on the web page's
+Settings paste the key under MiniMux > OpenRouter Key. It is stored in
+`/.crossmux/openrouter.json` (`src/minimux/Direct.cpp`), never shown on the device, and
+the web page only reports whether it is set. Settings > MiniMux > Check Key tests it.
+Requests go straight to `openrouter.ai/api/v1/chat/completions`; the story memory is
+built on the device (`StoryMemory::directSleep` / `directCatchUp`), at most 2 chapters
+a sleep, 40 KB a chapter with PSRAM and 20 KB without.
+
+Setup with the brain (InkMux Prime only): put `/.crossmux/minimux.json` on the SD card. It is never in git:
 
 ```json
 { "url": "https://<brain>/ask", "token": "<device token>",
