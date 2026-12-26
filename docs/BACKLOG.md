@@ -109,9 +109,9 @@ To build:
 7. **Test on the X4:** setup with only a key, an Ask, a few sleeps of story memory, the Previously page, and the cost
    on MiniMux Status.
 
-## 3. Bugout Ink: the Bugout Kit emergency kit on e-paper (first version built 2026-12-26, `feat/bugout-ink`)
+## 3. Bugout Ink: the Bugout Kit emergency kit on e-paper (first version merged 2026-12-26, #14)
 
-**Built (first version, not yet on the T5):** Bugout on Home (the rucksack, `components/BugoutIcon.h`; the dock now
+**Built (first version, running on the T5):** Bugout on Home (the rucksack, `components/BugoutIcon.h`; the dock now
 holds 10), with Emergency Cards (emergencies first, then the rest, in the files' order), Search, Emergency Numbers for
 a chosen country, the card language (English or Spanish, apart from the reader's language) and About These Cards.
 A card is one step per screen in the built-in reader font at 18 pt, dropping to 16, 14 or 12 pt only when a step does
@@ -121,11 +121,11 @@ it. Every screen shows the cards' date and "No doctor has reviewed them". Search
 A missing or damaged file is named on screen and no card is shown. Files: `cards.json`, `cards-es.json` and
 `emergency.json` in `/bugout/`, copied by hand; choices in `/.crossmux/bugout.json`. LilyGo builds only
 (`INKMUX_BUGOUT`); Home shows it always in Prime, and in the public build once `/bugout/` exists.
-Checks: `scripts/bugout_fit_check.py <folder>` on the PC (all 486 screens per language fit; a few long ones at 14 or
-12 pt), and `CMD:OPEN:bugoutcheck` on the device, which logs `BUGOUT CHECK`. Dev screens: `CMD:OPEN:bugout`,
-`bugoutnumbers`, `bugoutcard<n>[en|es]`.
-Still open: the country list is long to scroll (248 rows; no jump by letter); the self-check on the T5; then the rest
-of the order below.
+Checks: `scripts/bugout_fit_check.py <folder>` on the PC (all 486 screens per language fit), and
+`CMD:OPEN:bugoutcheck` on the device, which logs `BUGOUT CHECK`. On the T5 every screen fits on one page; 43 English and
+23 Spanish ones are below 18 pt, 12 pt at the smallest. Dev screens: `CMD:OPEN:bugout`, `bugoutnumbers[:<n>]`,
+`bugoutcard<n>[en|es][@<screen>]`, `bugoutsearch:<words>`.
+Still open: the country list is long to scroll (248 rows; no jump by letter); then the rest of the order below.
 
 
 Bugout Kit is an offline emergency kit for PCs, Android phones and a USB drive: checked first-aid and disaster cards in
