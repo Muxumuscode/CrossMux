@@ -124,6 +124,7 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/boot_sleep/ChargingBookPreparation.h"
+#include "activities/bugout/BugoutActivity.h"
 #include "activities/boot_sleep/ImageFolderIndex.h"
 #include "activities/home/BookActions.h"
 #include "activities/network/AskMiniActivity.h"
@@ -1028,6 +1029,32 @@ bool openScreenForDev(const char* name) {
     return true;
   }
   if (strcmp(name, "plugins") == 0) return activityManager.goToPlugins();
+#if INKMUX_BUGOUT
+  // Bugout Ink: "bugout" (menu), "bugoutnumbers", "bugoutcheck" (lays out every card and logs "BUGOUT CHECK"),
+  // "bugoutcard<n>" (the n-th card of the list, in the saved card language), "bugoutcard<n>en" / "...es".
+  if (strcmp(name, "bugout") == 0) {
+    activityManager.goToBugout(static_cast<uint8_t>(BugoutActivity::Start::Menu));
+    return true;
+  }
+  if (strcmp(name, "bugoutnumbers") == 0) {
+    activityManager.goToBugout(static_cast<uint8_t>(BugoutActivity::Start::Numbers));
+    return true;
+  }
+  if (strcmp(name, "bugoutcheck") == 0) {
+    activityManager.goToBugout(static_cast<uint8_t>(BugoutActivity::Start::SelfCheck));
+    return true;
+  }
+  if (strncmp(name, "bugoutcard", 10) == 0 && name[10] >= '0' && name[10] <= '9') {
+    char* end = nullptr;
+    const long index = strtol(name + 10, &end, 10);
+    auto start = BugoutActivity::Start::Card;
+    if (strcmp(end, "en") == 0) start = BugoutActivity::Start::CardEn;
+    else if (strcmp(end, "es") == 0) start = BugoutActivity::Start::CardEs;
+    else if (*end != '\0') return false;
+    activityManager.goToBugout(static_cast<uint8_t>(start), static_cast<int>(index));
+    return true;
+  }
+#endif
   if (strcmp(name, "controlcenter") == 0) {
     PendingOverlayResume resume;
     resume.origin = PendingOverlayOrigin::Home;

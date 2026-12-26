@@ -17,6 +17,7 @@
 #include "RecentBooksStore.h"
 #include "activities/reader/BookReadingStats.h"
 #include "components/GamepadIcon.h"
+#include "components/BugoutIcon.h"
 #include "components/MiniMuxFace.h"
 #include "components/TouchRegistry.h"
 #include "components/UITheme.h"
@@ -622,6 +623,8 @@ void LyraCarouselTheme::drawButtonMenu(GfxRenderer& renderer, Rect rect, int but
         drawGamepadIcon(renderer, iconX, iconY, kMenuIconSize, !selected);
       } else if (icon == UIIcon::MiniMux) {
         drawMiniMuxIcon(renderer, iconX, iconY, kMenuIconSize, !selected);
+      } else if (icon == UIIcon::Bugout) {
+        drawBugoutIcon(renderer, iconX, iconY, kMenuIconSize, !selected);
       } else {
         const freeink::Icon* bmp = iconForName(icon, kMenuIconSize);
         if (bmp != nullptr) {

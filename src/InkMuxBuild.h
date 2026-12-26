@@ -12,6 +12,14 @@
 #define INKMUX_PRIME 0
 #endif
 
+// Bugout Ink (2026-12-26): the Bugout Kit emergency cards (activities/bugout). LilyGo T5 builds only for now: the
+// card files are read whole into PSRAM, and the X4's app slot has no room left.
+#if defined(FREEINK_DEVICE_LILYGO) && FREEINK_DEVICE_LILYGO
+#define INKMUX_BUGOUT 1
+#else
+#define INKMUX_BUGOUT 0
+#endif
+
 namespace inkmux {
 inline constexpr bool kPrime = INKMUX_PRIME != 0;
 
