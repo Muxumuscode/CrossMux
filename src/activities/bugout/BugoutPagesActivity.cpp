@@ -188,6 +188,7 @@ BugoutPagesActivity::BugoutPagesActivity(GfxRenderer& renderer, MappedInputManag
 void BugoutPagesActivity::measure(GfxRenderer& renderer, const MappedInputManager& input,
                                   const BugoutPagesSpec& spec, std::vector<BugoutPage>& pages) {
   pages.clear();
+  sdFontSystem.ensureBuiltInReaderFont(renderer);  // without the card font loaded, every screen would "fit"
   const Frame f = frameFor(renderer, input, spec);
   const BugoutLayout layout(renderer, f.body.width, f.body.height);
   for (size_t s = 0; s < spec.screens.size(); ++s) layout.layout(spec.screens[s], static_cast<uint16_t>(s), pages);
@@ -217,6 +218,15 @@ void BugoutPagesActivity::layout() {
   pages.clear();
   const BugoutLayout layout(renderer, body.width, body.height);
   for (size_t s = 0; s < spec.screens.size(); ++s) layout.layout(spec.screens[s], static_cast<uint16_t>(s), pages);
+  if (!placed) {
+    placed = true;
+    for (size_t i = 0; i < pages.size(); ++i) {
+      if (pages[i].screen == spec.startScreen) {
+        page = i;
+        break;
+      }
+    }
+  }
   page = std::min(page, pages.empty() ? size_t{0} : pages.size() - 1);
   loadPage();
 }
@@ -226,6 +236,7 @@ void BugoutPagesActivity::loadPage() {
   if (pages.empty()) return;
   const BugoutPage& p = pages[page];
   std::vector<std::string> all;
+  LOG_INF("BUG", "Page %u: screen %u at %u pt, %u lines", static_cast<unsigned>(page), p.screen, p.points, p.lineCount);
   BugoutLayout(renderer, body.width, body.height).lines(spec.screens[p.screen], p.points, all);
   for (size_t i = p.firstLine; i < static_cast<size_t>(p.firstLine + p.lineCount) && i < all.size(); ++i)
     pageLines.push_back(all[i]);

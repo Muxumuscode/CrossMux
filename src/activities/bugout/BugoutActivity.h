@@ -16,9 +16,14 @@ class BugoutActivity final : public Activity {
   // What CMD:OPEN asks for (main.cpp openScreenForDev): the menu, a card by its place in the list (in the saved
   // card language, or in English or Spanish without saving that), the numbers, or the self-check that lays out
   // every card in both languages and logs any that would not fit.
-  enum class Start : uint8_t { Menu, Card, Numbers, SelfCheck, CardEn, CardEs };
+  enum class Start : uint8_t { Menu, Card, Numbers, SelfCheck, CardEn, CardEs, Search };
 
-  BugoutActivity(GfxRenderer& renderer, MappedInputManager& input, Start start = Start::Menu, int cardInList = 0);
+  // Testing shortcut only: the words to search for (Start::Search), or the country's place in emergency.json
+  // (Start::Numbers), for the next Bugout visit. Nothing is saved.
+  static void setTestText(const char* text);
+
+  BugoutActivity(GfxRenderer& renderer, MappedInputManager& input, Start start = Start::Menu, int cardInList = 0,
+                 int startScreen = 0);
   void onEnter() override;
   void onExit() override;
 
@@ -29,12 +34,15 @@ class BugoutActivity final : public Activity {
   bugout::Prefs prefs;
   Start start;
   int startCard;
+  int startScreen;  // testing shortcut: the card's screen to open on, used once
+  static std::string testText;
   int menuIndex = 0;
 
   void showMenu();
   void onMenu(int row);
   void showCardList();
   void showSearch();
+  void searchFor(const std::string& typed);
   void showResults(const std::string& query, const std::vector<int>& found);
   void showCard(int cardIndex);
   void showNumbers();

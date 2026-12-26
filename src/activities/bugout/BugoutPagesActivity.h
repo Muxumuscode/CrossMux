@@ -18,6 +18,7 @@ struct BugoutPagesSpec {
   std::string heading;  // the card's title, drawn in full (wrapped, never cut)
   std::string footer;   // the cards' date and that no doctor has reviewed them
   std::vector<BugoutScreen> screens;
+  uint16_t startScreen = 0;  // the screen to open on (testing shortcut only; normally the first)
 };
 
 // Where one screen landed: its font size and, when even the smallest size needs more than one page, which part.
@@ -70,6 +71,7 @@ class BugoutPagesActivity final : public Activity {
   std::vector<BugoutPage> pages;
   std::vector<std::string> headingLines, footerLines, pageLines;
   size_t page = 0;
+  bool placed = false;
   int width = 0, height = 0;
   GfxRenderer::Orientation orientation = GfxRenderer::Orientation::Portrait;
   Rect header, body, prevButton, nextButton;

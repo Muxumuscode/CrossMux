@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #include "activities/ActivityResult.h"
@@ -27,9 +28,13 @@ const char* fileName(const char* path) {
 }
 }  // namespace
 
+std::string BugoutActivity::testText;
+
+void BugoutActivity::setTestText(const char* text) { testText = text ? text : ""; }
+
 BugoutActivity::BugoutActivity(GfxRenderer& renderer, MappedInputManager& input, const Start start,
-                               const int cardInList)
-    : Activity("Bugout", renderer, input), start(start), startCard(cardInList) {}
+                               const int cardInList, const int startScreen)
+    : Activity("Bugout", renderer, input), start(start), startCard(cardInList), startScreen(startScreen) {}
 
 void BugoutActivity::onEnter() {
   Activity::onEnter();
@@ -49,9 +54,21 @@ void BugoutActivity::onEnter() {
       }
       break;
     }
-    case Start::Numbers:
+    case Start::Numbers: {
+      const bugout::Numbers& nums = pack.numbers();
+      const int n = testText.empty() ? -1 : atoi(testText.c_str());
+      if (n >= 0 && n < static_cast<int>(nums.countries.size())) prefs.country = nums.text.at(nums.countries[n].name);
+      testText.clear();
       showNumbers();
       return;
+    }
+    case Start::Search: {
+      const std::string typed = std::move(testText);
+      testText.clear();
+      if (!cardsReady()) return;
+      searchFor(typed);
+      return;
+    }
     case Start::SelfCheck:
       selfCheck();
       break;
@@ -244,7 +261,11 @@ void BugoutActivity::showCard(const int cardIndex) {
     return;
   }
   LOG_INF("BUG", "Card %d (%s)", cardIndex, prefs.lang == Lang::Es ? "es" : "en");
-  showPages(cardSpec(cardIndex));
+  BugoutPagesSpec spec = cardSpec(cardIndex);
+  if (startScreen > 0 && startScreen < static_cast<int>(spec.screens.size()))
+    spec.startScreen = static_cast<uint16_t>(startScreen);
+  startScreen = 0;
+  showPages(std::move(spec));
 }
 
 // ---- search -------------------------------------------------------------------------------------------------------
@@ -260,25 +281,29 @@ void BugoutActivity::showSearch() {
   }
   startActivityForResult(std::move(keyboard), [this](const ActivityResult& result) {
     const auto* typed = result.isCancelled ? nullptr : std::get_if<KeyboardResult>(&result.data);
-    if (!typed || bugout::fold(typed->text.c_str()).size() < 2) {
-      showMenu();
-      return;
-    }
-    const std::vector<int> found = pack.search(typed->text);
-    if (!found.empty()) {
-      showResults(typed->text, found);
-      return;
-    }
-    // Nothing matches: say so plainly. The reader never makes up an answer.
-    BugoutPagesSpec spec;
-    spec.heading = typed->text;
-    spec.footer = cardFooter();
-    BugoutScreen screen;
-    screen.label = tr(STR_BUGOUT_NOT_COVERED);
-    screen.paras.emplace_back(tr(STR_BUGOUT_NOT_COVERED_BODY));
-    spec.screens.push_back(std::move(screen));
-    showPages(std::move(spec));
+    searchFor(typed ? typed->text : std::string());
   });
+}
+
+void BugoutActivity::searchFor(const std::string& typed) {
+  if (bugout::fold(typed.c_str()).size() < 2) {
+    showMenu();
+    return;
+  }
+  const std::vector<int> found = pack.search(typed);
+  if (!found.empty()) {
+    showResults(typed, found);
+    return;
+  }
+  // Nothing matches: say so plainly. The reader never makes up an answer.
+  BugoutPagesSpec spec;
+  spec.heading = typed;
+  spec.footer = cardFooter();
+  BugoutScreen screen;
+  screen.label = tr(STR_BUGOUT_NOT_COVERED);
+  screen.paras.emplace_back(tr(STR_BUGOUT_NOT_COVERED_BODY));
+  spec.screens.push_back(std::move(screen));
+  showPages(std::move(spec));
 }
 
 // ---- numbers ------------------------------------------------------------------------------------------------------

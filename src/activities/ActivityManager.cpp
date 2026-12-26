@@ -1115,10 +1115,10 @@ void ActivityManager::goToFileBrowser(std::string path) {
   replaceActivity(std::make_unique<FileBrowserActivity>(renderer, mappedInput, std::move(path)));
 }
 
-void ActivityManager::goToBugout(const uint8_t start, const int cardInList) {
+void ActivityManager::goToBugout(const uint8_t start, const int cardInList, const int startScreen) {
 #if INKMUX_BUGOUT
   auto bugout = makeUniqueNoThrow<BugoutActivity>(renderer, mappedInput, static_cast<BugoutActivity::Start>(start),
-                                                  cardInList);
+                                                  cardInList, startScreen);
   if (!bugout) {
     LOG_ERR("ACT", "Cannot allocate Bugout activity");
     return;
