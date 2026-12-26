@@ -95,7 +95,8 @@ void bugoutWrap(const GfxRenderer& renderer, const int fontId, const std::string
       while (cut < word.size()) {
         size_t next = cut + 1;
         while (next < word.size() && (static_cast<unsigned char>(word[next]) & 0xC0) == 0x80) ++next;
-        if (renderer.getTextWidth(fontId, word.substr(start, next - start).c_str(), style) > width && fit > start) break;
+        if (renderer.getTextWidth(fontId, word.substr(start, next - start).c_str(), style) > width && fit > start)
+          break;
         fit = next;
         cut = next;
       }
@@ -185,8 +186,8 @@ void BugoutLayout::layout(const BugoutScreen& screen, const uint16_t index, std:
 BugoutPagesActivity::BugoutPagesActivity(GfxRenderer& renderer, MappedInputManager& input, BugoutPagesSpec spec)
     : Activity("BugoutPages", renderer, input), spec(std::move(spec)) {}
 
-void BugoutPagesActivity::measure(GfxRenderer& renderer, const MappedInputManager& input,
-                                  const BugoutPagesSpec& spec, std::vector<BugoutPage>& pages) {
+void BugoutPagesActivity::measure(GfxRenderer& renderer, const MappedInputManager& input, const BugoutPagesSpec& spec,
+                                  std::vector<BugoutPage>& pages) {
   pages.clear();
   sdFontSystem.ensureBuiltInReaderFont(renderer);  // without the card font loaded, every screen would "fit"
   const Frame f = frameFor(renderer, input, spec);

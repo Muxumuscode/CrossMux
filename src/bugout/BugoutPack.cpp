@@ -218,8 +218,10 @@ std::string fold(const char* text) {
       continue;
     }
     if (c < 0x80) {
-      if (c >= 'A' && c <= 'Z') letter = static_cast<char>(c - 'A' + 'a');
-      else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9')) letter = static_cast<char>(c);
+      if (c >= 'A' && c <= 'Z')
+        letter = static_cast<char>(c - 'A' + 'a');
+      else if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9'))
+        letter = static_cast<char>(c);
       ++p;
     } else if (p[1] != 0) {
       letter = foldLatin(c, p[1]);

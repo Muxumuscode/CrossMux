@@ -124,8 +124,8 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "activities/Activity.h"
 #include "activities/ActivityManager.h"
 #include "activities/boot_sleep/ChargingBookPreparation.h"
-#include "activities/bugout/BugoutActivity.h"
 #include "activities/boot_sleep/ImageFolderIndex.h"
+#include "activities/bugout/BugoutActivity.h"
 #include "activities/home/BookActions.h"
 #include "activities/network/AskMiniActivity.h"
 #include "activities/reader/EpubReaderActivity.h"
@@ -1057,8 +1057,10 @@ bool openScreenForDev(const char* name) {
     char* end = nullptr;
     const long index = strtol(name + 10, &end, 10);
     auto start = BugoutActivity::Start::Card;
-    if (strncmp(end, "en", 2) == 0) start = BugoutActivity::Start::CardEn, end += 2;
-    else if (strncmp(end, "es", 2) == 0) start = BugoutActivity::Start::CardEs, end += 2;
+    if (strncmp(end, "en", 2) == 0)
+      start = BugoutActivity::Start::CardEn, end += 2;
+    else if (strncmp(end, "es", 2) == 0)
+      start = BugoutActivity::Start::CardEs, end += 2;
     long screen = 0;
     if (*end == '@') screen = strtol(end + 1, &end, 10);
     if (*end != '\0') return false;

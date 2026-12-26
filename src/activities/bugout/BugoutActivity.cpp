@@ -90,7 +90,8 @@ const char* BugoutActivity::label(const StrId en, const StrId es) const {
 std::string BugoutActivity::cardFooter() const {
   char text[256];
   if (pack.date().empty()) {
-    snprintf(text, sizeof(text), "%s", label(StrId::STR_BUGOUT_C_FOOTER_NODATE_EN, StrId::STR_BUGOUT_C_FOOTER_NODATE_ES));
+    snprintf(text, sizeof(text), "%s",
+             label(StrId::STR_BUGOUT_C_FOOTER_NODATE_EN, StrId::STR_BUGOUT_C_FOOTER_NODATE_ES));
   } else {
     snprintf(text, sizeof(text), label(StrId::STR_BUGOUT_C_FOOTER_EN, StrId::STR_BUGOUT_C_FOOTER_ES),
              pack.date().c_str());
@@ -199,7 +200,8 @@ void BugoutActivity::showResults(const std::string& query, const std::vector<int
   const bugout::CardSet& set = cards();
   std::vector<std::string> rows;
   rows.reserve(found.size());
-  for (const int i : found) rows.push_back(std::string(set.cards[i].emergency ? "! " : "") + set.text.at(set.cards[i].title));
+  for (const int i : found)
+    rows.push_back(std::string(set.cards[i].emergency ? "! " : "") + set.text.at(set.cards[i].title));
   auto list = makeUniqueNoThrow<OptionSelectionActivity>(
       renderer, mappedInput, "BugoutCards", query.empty() ? StrId::STR_BUGOUT_CARDS : StrId::STR_BUGOUT_RESULTS,
       std::move(rows), 0, false, true);
@@ -408,7 +410,8 @@ void BugoutActivity::selfCheck() {
     const bugout::CardSet& set = cards();
     const char* code = lang == Lang::Es ? "es" : "en";
     if (set.state != FileState::Ok) {
-      LOG_ERR("BUG", "BUGOUT CHECK %s: %s is %s", code, set.file, set.state == FileState::Missing ? "missing" : "damaged");
+      LOG_ERR("BUG", "BUGOUT CHECK %s: %s is %s", code, set.file,
+              set.state == FileState::Missing ? "missing" : "damaged");
       continue;
     }
     int screens = 0, smaller = 0, split = 0, smallest = 99;
