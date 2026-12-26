@@ -121,6 +121,7 @@ class HomeActivity final : public Activity {
   void onGamesOpen();
   // InkMux Ask Mini: a typed question (restarts into its network boot) or the last answer.
   void onAskMiniOpen();
+  void onBugoutOpen();
   static void onPluginsOpen();
   void onReadingStatsOpen();
   void onSavedItemsOpen();

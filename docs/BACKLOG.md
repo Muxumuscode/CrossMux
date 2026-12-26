@@ -109,7 +109,24 @@ To build:
 7. **Test on the X4:** setup with only a key, an Ask, a few sleeps of story memory, the Previously page, and the cost
    on MiniMux Status.
 
-## 3. Bugout Ink: the Bugout Kit emergency kit on e-paper (idea, not started) [checked: no Bugout code]
+## 3. Bugout Ink: the Bugout Kit emergency kit on e-paper (first version built 2026-12-26, `feat/bugout-ink`)
+
+**Built (first version, not yet on the T5):** Bugout on Home (the rucksack, `components/BugoutIcon.h`; the dock now
+holds 10), with Emergency Cards (emergencies first, then the rest, in the files' order), Search, Emergency Numbers for
+a chosen country, the card language (English or Spanish, apart from the reader's language) and About These Cards.
+A card is one step per screen in the built-in reader font at 18 pt, dropping to 16, 14 or 12 pt only when a step does
+not fit whole, then Don't, Get professional help if, and Sources with Bugout Kit's note that no doctor has reviewed
+it. Every screen shows the cards' date and "No doctor has reviewed them". Search uses Bugout Kit's own word rules
+(`keys`, `loose`, `unless`; not `signs`) over both languages, plus partly typed words; no match says *Not covered*.
+A missing or damaged file is named on screen and no card is shown. Files: `cards.json`, `cards-es.json` and
+`emergency.json` in `/bugout/`, copied by hand; choices in `/.crossmux/bugout.json`. LilyGo builds only
+(`INKMUX_BUGOUT`); Home shows it always in Prime, and in the public build once `/bugout/` exists.
+Checks: `scripts/bugout_fit_check.py <folder>` on the PC (all 486 screens per language fit; a few long ones at 14 or
+12 pt), and `CMD:OPEN:bugoutcheck` on the device, which logs `BUGOUT CHECK`. Dev screens: `CMD:OPEN:bugout`,
+`bugoutnumbers`, `bugoutcard<n>[en|es]`.
+Still open: the country list is long to scroll (248 rows; no jump by letter); the self-check on the T5; then the rest
+of the order below.
+
 
 Bugout Kit is an offline emergency kit for PCs, Android phones and a USB drive: checked first-aid and disaster cards in
 English and Spanish (`mux/web/cards.json`), emergency numbers for every country (`mux/web/emergency.json`), a Kiwix library,

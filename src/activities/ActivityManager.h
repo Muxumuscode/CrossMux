@@ -200,6 +200,8 @@ class ActivityManager {
   void markReleaseNotesShown() { releaseNotesShown = true; }
   void goToFileBrowser(std::string path = {});
   void goToLibrary();
+  // Bugout Ink (activities/bugout/BugoutActivity.h); `start` is a BugoutActivity::Start. LilyGo builds only.
+  void goToBugout(uint8_t start = 0, int cardInList = 0, int startScreen = 0);
   void goToBrowser();
   bool goToPlugins(bool networkBootReady = false);
   bool goToOpdsServer(uint32_t serverIndex, bool networkBootReady = false);

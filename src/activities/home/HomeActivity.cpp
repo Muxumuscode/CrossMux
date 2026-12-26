@@ -44,6 +44,7 @@
 #include "activities/util/ConfirmationActivity.h"
 #include "activities/util/KeyboardEntryActivity.h"
 #include "activities/util/OptionSelectionActivity.h"
+#include "bugout/BugoutPack.h"
 #include "components/UITheme.h"
 #include "components/themes/dashboard/DashboardTheme.h"
 #include "components/themes/lyra/LyraCarouselTheme.h"
@@ -75,6 +76,7 @@ enum class HomeMenuAction {
   FileTransfer,
   Games,    // InkMux Games slot (util/GamesSlot.h)
   AskMini,  // InkMux Ask Mini (minimux/AskMini.h)
+  Bugout,   // InkMux Bugout Ink: the emergency cards (activities/bugout)
   Settings,
 };
 
@@ -85,7 +87,7 @@ struct HomeMenuEntry {
 };
 
 struct HomeMenuEntries {
-  static constexpr int kCapacity = 9;
+  static constexpr int kCapacity = 10;  // 9 until Bugout (2026-12-26)
   std::array<HomeMenuEntry, kCapacity> entries{};
   int count = 0;
 
@@ -240,6 +242,18 @@ bool ensureReusableCoverPath(RecentBook& book) {
   return true;
 }
 
+// Bugout Ink on Home: always in InkMux Prime; in the public build once a /bugout/ folder is on the SD card, so
+// readers without Bugout Kit do not get an icon that only says its files are missing. Checked once per boot.
+bool bugoutOnHome() {
+#if INKMUX_BUGOUT
+  static int8_t shown = -1;
+  if (shown < 0) shown = (inkmux::kPrime || Storage.exists(bugout::kDir)) ? 1 : 0;
+  return shown == 1;
+#else
+  return false;
+#endif
+}
+
 const char* savedItemsLabel(bool hasBookmarks, bool hasClippings) {
   if (hasBookmarks && hasClippings) return tr(STR_BOOKMARKS_AND_CLIPPINGS);
   if (hasClippings) return tr(STR_CLIPPINGS);
@@ -265,6 +279,7 @@ void appendHomeMenuItems(HomeMenuEntries& items, bool hasPlugins, bool hasReadin
   }
   // MiniMux once it is set up: the brain (InkMux Prime) or an OpenRouter key (minimux/Direct.h)
   if (AskMini::isConfigured()) items.push({tr(STR_ASK_MINI), UIIcon::MiniMux, HomeMenuAction::AskMini});
+  if (bugoutOnHome()) items.push({tr(STR_BUGOUT), UIIcon::Bugout, HomeMenuAction::Bugout});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   items.push({tr(STR_SETTINGS_TITLE), Settings, HomeMenuAction::Settings});
@@ -298,6 +313,7 @@ HomeMenuEntries buildMinimalMenuItems(bool hasPlugins, bool hasReadingStats, boo
   }
   // MiniMux once it is set up: the brain (InkMux Prime) or an OpenRouter key (minimux/Direct.h)
   if (AskMini::isConfigured()) items.push({tr(STR_ASK_MINI), UIIcon::MiniMux, HomeMenuAction::AskMini});
+  if (bugoutOnHome()) items.push({tr(STR_BUGOUT), UIIcon::Bugout, HomeMenuAction::Bugout});
 
   items.push({tr(STR_FILE_TRANSFER), Transfer, HomeMenuAction::FileTransfer});
   return items;
@@ -1665,6 +1681,9 @@ void HomeActivity::loop() {
           case HomeMenuAction::AskMini:
             onAskMiniOpen();
             break;
+          case HomeMenuAction::Bugout:
+            onBugoutOpen();
+            break;
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
             break;
@@ -1828,6 +1847,9 @@ void HomeActivity::loop() {
             break;
           case HomeMenuAction::AskMini:
             onAskMiniOpen();
+            break;
+          case HomeMenuAction::Bugout:
+            onBugoutOpen();
             break;
           case HomeMenuAction::FileTransfer:
             onFileTransferOpen();
@@ -2005,6 +2027,9 @@ void HomeActivity::loop() {
         break;
       case HomeMenuAction::AskMini:
         onAskMiniOpen();
+        break;
+      case HomeMenuAction::Bugout:
+        onBugoutOpen();
         break;
       case HomeMenuAction::FileTransfer:
         onFileTransferOpen();
@@ -2662,6 +2687,8 @@ void HomeActivity::onGamesOpen() {
     requestUpdate();
   }
 }
+
+void HomeActivity::onBugoutOpen() { activityManager.goToBugout(); }
 
 void HomeActivity::onAskMiniOpen() {
   if (!AskMini::isConfigured()) {

@@ -125,6 +125,7 @@ inline esp_sleep_wakeup_cause_t esp_sleep_get_wakeup_cause() { return ESP_SLEEP_
 #include "activities/ActivityManager.h"
 #include "activities/boot_sleep/ChargingBookPreparation.h"
 #include "activities/boot_sleep/ImageFolderIndex.h"
+#include "activities/bugout/BugoutActivity.h"
 #include "activities/home/BookActions.h"
 #include "activities/network/AskMiniActivity.h"
 #include "activities/reader/EpubReaderActivity.h"
@@ -1028,6 +1029,45 @@ bool openScreenForDev(const char* name) {
     return true;
   }
   if (strcmp(name, "plugins") == 0) return activityManager.goToPlugins();
+#if INKMUX_BUGOUT
+  // Bugout Ink: "bugout" (menu), "bugoutnumbers", "bugoutcheck" (lays out every card and logs "BUGOUT CHECK"),
+  // "bugoutcard<n>" (the n-th card of the list, in the saved card language), "bugoutcard<n>en" / "...es",
+  // and "@<s>" after any of those to open on the card's screen s (0 = the first step).
+  if (strcmp(name, "bugout") == 0) {
+    activityManager.goToBugout(static_cast<uint8_t>(BugoutActivity::Start::Menu));
+    return true;
+  }
+  // "bugoutnumbers:<n>" shows the n-th country of emergency.json and "bugoutsearch:<words>" searches, for this
+  // visit only.
+  if (strcmp(name, "bugoutnumbers") == 0 || strncmp(name, "bugoutnumbers:", 14) == 0) {
+    BugoutActivity::setTestText(name[13] == ':' ? name + 14 : "");
+    activityManager.goToBugout(static_cast<uint8_t>(BugoutActivity::Start::Numbers));
+    return true;
+  }
+  if (strncmp(name, "bugoutsearch:", 13) == 0) {
+    BugoutActivity::setTestText(name + 13);
+    activityManager.goToBugout(static_cast<uint8_t>(BugoutActivity::Start::Search));
+    return true;
+  }
+  if (strcmp(name, "bugoutcheck") == 0) {
+    activityManager.goToBugout(static_cast<uint8_t>(BugoutActivity::Start::SelfCheck));
+    return true;
+  }
+  if (strncmp(name, "bugoutcard", 10) == 0 && name[10] >= '0' && name[10] <= '9') {
+    char* end = nullptr;
+    const long index = strtol(name + 10, &end, 10);
+    auto start = BugoutActivity::Start::Card;
+    if (strncmp(end, "en", 2) == 0)
+      start = BugoutActivity::Start::CardEn, end += 2;
+    else if (strncmp(end, "es", 2) == 0)
+      start = BugoutActivity::Start::CardEs, end += 2;
+    long screen = 0;
+    if (*end == '@') screen = strtol(end + 1, &end, 10);
+    if (*end != '\0') return false;
+    activityManager.goToBugout(static_cast<uint8_t>(start), static_cast<int>(index), static_cast<int>(screen));
+    return true;
+  }
+#endif
   if (strcmp(name, "controlcenter") == 0) {
     PendingOverlayResume resume;
     resume.origin = PendingOverlayOrigin::Home;

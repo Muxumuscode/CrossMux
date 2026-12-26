@@ -184,8 +184,9 @@ enum UIIcon {
   Chart,
   BookCheck,
   Plugins,
-  Games,   // drawn in code (components/GamepadIcon.h), not from a bitmap
-  MiniMux  // drawn in code (components/MiniMuxFace.h): the MiniMux robot's face
+  Games,    // drawn in code (components/GamepadIcon.h), not from a bitmap
+  MiniMux,  // drawn in code (components/MiniMuxFace.h): the MiniMux robot's face
+  Bugout    // drawn in code (components/BugoutIcon.h): the Bugout rucksack
 };
 
 // Default theme implementation (Classic Theme)

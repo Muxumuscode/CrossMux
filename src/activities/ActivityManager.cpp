@@ -1,5 +1,6 @@
 #include "ActivityManager.h"
 
+#include "activities/bugout/BugoutActivity.h"
 #include "activities/plugins/PluginCatalogActivity.h"
 
 #if CROSSINK_SCALABLE_FONTS
@@ -1112,6 +1113,21 @@ void ActivityManager::goToSettings(const bool dismissOnUpSwipe, const bool openL
 
 void ActivityManager::goToFileBrowser(std::string path) {
   replaceActivity(std::make_unique<FileBrowserActivity>(renderer, mappedInput, std::move(path)));
+}
+
+void ActivityManager::goToBugout(const uint8_t start, const int cardInList, const int startScreen) {
+#if INKMUX_BUGOUT
+  auto bugout = makeUniqueNoThrow<BugoutActivity>(renderer, mappedInput, static_cast<BugoutActivity::Start>(start),
+                                                  cardInList, startScreen);
+  if (!bugout) {
+    LOG_ERR("ACT", "Cannot allocate Bugout activity");
+    return;
+  }
+  replaceActivity(std::move(bugout));
+#else
+  (void)start;
+  (void)cardInList;
+#endif
 }
 
 void ActivityManager::goToLibrary() {
