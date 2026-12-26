@@ -11,17 +11,26 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 MODULE = runpy.run_path(str(ROOT / "scripts/git_branch.py"))
 
+class Node:
+    """The part of a SCons file node that the build middleware uses."""
+    def __init__(self, path): self.path = path
+    def srcnode(self): return self
+    def get_path(self): return self.path
+
+BUILD_INFO = Node("src/util/BuildInfo.cpp")
+
 class Env(dict):
     def __init__(self, name="default"):
         super().__init__(PROJECT_DIR=str(ROOT), PIOENV=name)
         self.defines = []
         self.middleware = []
+        self["CPPDEFINES"] = self.defines
     def Append(self, **kwargs): self.defines.extend(kwargs.get("CPPDEFINES", []))
     def Clone(self):
         copy = Env(self["PIOENV"])
-        copy.defines = list(self.defines)
+        copy.defines = copy["CPPDEFINES"] = list(self.defines)
         return copy
-    def Object(self, node): return (node, self.defines)
+    def Object(self, node, CPPDEFINES=None): return (node, self.defines if CPPDEFINES is None else CPPDEFINES)
     def AddBuildMiddleware(self, callback, pattern): self.middleware.append((callback, pattern))
 
 class BuildIdentityTest(unittest.TestCase):
@@ -141,7 +150,12 @@ class BuildIdentityTest(unittest.TestCase):
                 self.assertEqual(len(env.middleware), 1)
                 callback, pattern = env.middleware[0]
                 self.assertEqual(pattern, "*src/util/BuildInfo.cpp")
-                _, scoped = callback(env, "BuildInfo.cpp")
+                _, scoped = callback(env, BUILD_INFO)
+                # The Windows wrapper offers every source: any other file must come back untouched.
+                for other in (Node("src/main.cpp"), Node("src/util/BuildInfoOther.cpp")):
+                    self.assertIs(callback(env, other), other)
+                _, windows = callback(env, Node("src\\util\\BuildInfo.cpp"))
+                self.assertEqual(windows, scoped)
                 names = [d[0] for d in env.defines if isinstance(d, tuple)]
                 self.assertNotIn("CROSSINK_GIT_SHA", names)
                 self.assertNotIn("CROSSINK_GIT_DIRTY", names)
@@ -161,7 +175,7 @@ class BuildIdentityTest(unittest.TestCase):
         globals_["run_git_value"] = lambda *_: "PRIVATE_SDK_PATH"
         env = Env("x4-pro-simulator")
         function(env)
-        _, defines = env.middleware[0][0](env, "BuildInfo.cpp")
+        _, defines = env.middleware[0][0](env, BUILD_INFO)
         values = dict(d for d in defines if isinstance(d, tuple))
         self.assertIn("unknown", values["CROSSINK_SUPPORT_VERSION"])
         self.assertIn("unknown", values["CROSSINK_SDK_SHA"])
@@ -169,7 +183,7 @@ class BuildIdentityTest(unittest.TestCase):
         globals_["run_git_value"] = lambda *_: "a" * 40
         env = Env("x4-pro-simulator")
         function(env)
-        _, defines = env.middleware[0][0](env, "BuildInfo.cpp")
+        _, defines = env.middleware[0][0](env, BUILD_INFO)
         values = dict(d for d in defines if isinstance(d, tuple))
         self.assertIn("1.2.3", values["CROSSINK_SUPPORT_VERSION"])
         self.assertIn("a" * 40, values["CROSSINK_SDK_SHA"])
@@ -187,7 +201,7 @@ class BuildIdentityTest(unittest.TestCase):
             with patch.dict(os.environ, {"CROSSINK_RELEASE_VERSION": release, "CROSSINK_RC_HASH": rc}):
                 env = Env("default")
                 function(env)
-                _, defines = env.middleware[0][0](env, "BuildInfo.cpp")
+                _, defines = env.middleware[0][0](env, BUILD_INFO)
                 values = dict(d for d in defines if isinstance(d, tuple))
                 self.assertIn(expected, values["CROSSINK_SUPPORT_VERSION"])
 
