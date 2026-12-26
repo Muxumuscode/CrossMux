@@ -41,8 +41,9 @@ void BugoutActivity::onEnter() {
   }
   switch (start) {
     case Start::Card: {
+      if (!cardsReady()) return;  // the file problem screen is open; the menu follows when it closes
       const std::vector<int> order = pack.listOrder();
-      if (cardsReady() && startCard >= 0 && startCard < static_cast<int>(order.size())) {
+      if (startCard >= 0 && startCard < static_cast<int>(order.size())) {
         showCard(order[startCard]);
         return;
       }
@@ -237,7 +238,8 @@ BugoutPagesSpec BugoutActivity::cardSpec(const int cardIndex) const {
 }
 
 void BugoutActivity::showCard(const int cardIndex) {
-  if (!cardsReady() || cardIndex < 0 || cardIndex >= static_cast<int>(cards().cards.size())) {
+  if (!cardsReady()) return;  // the file problem screen is open
+  if (cardIndex < 0 || cardIndex >= static_cast<int>(cards().cards.size())) {
     showMenu();
     return;
   }
